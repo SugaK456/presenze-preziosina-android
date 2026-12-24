@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="verde">#1C6E52</color>
+    <color name="scuro">#0D3A2B</color>
     <color name="nero">#121212</color>
     <color name="grigio">#55605B</color>
 </resources>

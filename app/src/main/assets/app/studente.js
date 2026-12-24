@@ -114,7 +114,7 @@ function bloccoCodice(titolo, testo){
 }
 
 function viewResidente(){
-  clean(); lingua = linguaStudente; document.body.classList.add('studente'); document.documentElement.lang = lingua;
+  clean(); lingua = linguaStudente; document.body.classList.remove('staff'); document.body.classList.add('studente'); document.documentElement.lang = lingua;
   if (store.demo && !store.myId()) store.setMyId('francesca.deluca@gmail.com');
   const voci = [['stato', T('Stato', 'Status')], ['emergenza', T('Emergenza', 'Emergency')], ['widget', 'Widget'], ['profilo', T('Profilo', 'Profile')]];
   app.innerHTML = `<div class="st">${store.demo ? `<div class="demo">${T('Versione di prova con dati inventati', 'Trial version with made-up data')}</div>` : ''}
@@ -296,13 +296,13 @@ function viewResidente(){
         <p class="nota" style="margin-top:12px">${T("C'è un errore? Dillo in reception: li corregge lo staff. Il telefono serve per chiamarti in un'emergenza.", 'Something wrong? Tell reception: the staff will fix it. Your phone number is used to call you in an emergency.')}</p></section>`}
       <section class="campo"><h2>${T('Chi vede cosa', 'Who sees what')}</h2><div class="duecol"><div><h3>${T('Lo staff vede', 'The staff see')}</h3>${ul(T(['Nome e stanza', 'Telefono ed email', 'Se sei dentro o fuori', 'Da quando'], ['Name and room', 'Phone and email', 'If you are in or out', 'Since when']))}</div><div><h3>${T('Nessuno vede', 'Nobody sees')}</h3>${ul(T(['Dove ti trovi', 'Con chi sei', 'Le uscite passate'], ['Where you are', 'Who you are with', 'Your past exits']))}</div></div>
         <p style="margin-top:16px">${T("L'app tiene solo l'ultimo stato. Serve per le emergenze.", 'The app keeps only your latest status. It is there for emergencies.')}</p></section>
-      <section class="blocco"><div class="pila" style="margin:0"><button class="bt chiaro" id="lin2">${T('Switch to English', "Passa all'italiano")}</button><button class="bt chiaro" id="riguida">${T('Rivedi come funziona', 'See how it works again')}</button>${store.demo ? '' : `<button class="bt quieto" id="esci">${NATIVO ? T("Scollega l'app", 'Unlink the app') : T("Disconnetti l'account", 'Sign out')}</button>`}</div></section>
+      <section class="blocco"><div class="pila" style="margin:0"><button class="bt chiaro" id="lin2">${T('Switch to English', "Passa all'italiano")}</button><button class="bt chiaro" id="riguida">${T('Rivedi come funziona', 'See how it works again')}</button>${NATIVO ? `<button class="bt chiaro" id="staff">${T('Sei dello staff? Apri la lista', 'Are you staff? Open the list')}</button>` : ''}${store.demo ? '' : `<button class="bt quieto" id="esci">${NATIVO ? T("Scollega l'app", 'Unlink the app') : T("Disconnetti l'account", 'Sign out')}</button>`}</div></section>
       ${store.demo ? `<section class="blocco"><h2>${T('Strumenti di prova', 'Trial tools')}</h2><p>${T("Nell'app vera questa parte non c'è.", 'This part is not in the real app.')}</p><div class="pila"><select id="chi-prova" aria-label="${T('Studente di prova', 'Trial student')}"></select>
         <button class="bt chiaro" id="rete">${demoSenzaRete ? T('Riattiva la rete', 'Go back online') : T("Simula l'assenza di rete", 'Simulate being offline')}</button><button class="bt chiaro" id="vecchio">${T('Simula: fuori da 30 ore', 'Simulate: out for 30 hours')}</button><a class="bt chiaro" href="#staff">${T('Apri la vista dello staff', 'Open the staff view')}</a><button class="bt quieto" id="azzera">${T('Azzera i dati di prova', 'Reset trial data')}</button></div></section>` : ''}`;
     $('#lin2').onclick = () => cambiaLingua(viewResidente);
     $('#riguida').onclick = guida;
     $('#esci')?.addEventListener('click', async () => { if (await chiedi(T('Per segnare quando esci e rientri dovrai accedere di nuovo. Ti disconnetto?', 'You will have to sign in again to save when you leave and return. Sign out?'), T('Disconnetti', 'Sign out'))) store.logout(); });
-    if (NATIVO) { $('#sito').onclick = () => NATIVO.apriSito(); $('#esci').replaceWith($('#esci').cloneNode(true)); $('#esci').onclick = async () => { if (await chiedi(T('Il widget e i promemoria smettono di funzionare. Scollego l\'app?', 'The widget and reminders will stop working. Unlink the app?'), T('Scollega', 'Unlink'))) NATIVO.scollega(); }; }
+    if (NATIVO) { $('#staff').onclick = () => NATIVO.apriStaff(); $('#sito').onclick = () => NATIVO.apriSito(); $('#esci').replaceWith($('#esci').cloneNode(true)); $('#esci').onclick = async () => { if (await chiedi(T('Il widget e i promemoria smettono di funzionare. Scollego l\'app?', 'The widget and reminders will stop working. Unlink the app?'), T('Scollega', 'Unlink'))) NATIVO.scollega(); }; }
     if (!store.demo) return;
     const s = $('#chi-prova'), u = store.subscribeAll(d => { s.innerHTML = Object.entries(d).sort((a, b) => ordina(a[1], b[1])).map(([id, r]) => `<option value="${esc(id)}" ${id === store.myId() ? 'selected' : ''}>${esc(r.camera)}, ${esc(nomeCompleto(r))}</option>`).join(''); }); u();
     s.onchange = () => { statoVisto = null; offriAnnulla(null); store.setMyId(s.value); };
@@ -331,10 +331,10 @@ function viewResidente(){
   function assente(err){
     if (NATIVO) {
       sezione = 'stato'; coloreBarra('#1C6E52', '#1C6E52');
-      st.innerHTML = `<main class="ingresso"><div class="testa-d" style="justify-content:flex-end"><button class="tondo" id="lin">${T('English', 'Italiano')}</button></div><div class="fig">${figura('dentro', '?')}</div><h1>${T("Collega l'app alla tua stanza", 'Link the app to your room')}</h1>
+      st.innerHTML = `<main class="ingresso"><div class="testa-d" style="justify-content:space-between"><button class="tondo" id="staff">${T('Area staff', 'Staff area')}</button><button class="tondo" id="lin">${T('English', 'Italiano')}</button></div><div class="fig">${figura('dentro', '?')}</div><h1>${T("Collega l'app alla tua stanza", 'Link the app to your room')}</h1>
         <p>${T("Apri il sito delle presenze, accedi e vai su Widget. Tocca «Collega l'app»: torni qui già collegato.", 'Open the attendance website, sign in and go to Widget. Tap “Link the app”: you come back here already linked.')}</p>
         <button class="bt" id="sito">${T('Apri il sito', 'Open the website')}</button><button class="bt velato" id="incolla">${T('Ho copiato il link', 'I copied the link')}</button></main>`;
-      $('#lin').onclick = () => cambiaLingua(viewResidente); $('#sito').onclick = () => NATIVO.apriSito(); $('#incolla').onclick = () => NATIVO.incolla();
+      $('#lin').onclick = () => cambiaLingua(viewResidente); $('#staff').onclick = () => NATIVO.apriStaff(); $('#sito').onclick = () => NATIVO.apriSito(); $('#incolla').onclick = () => NATIVO.incolla();
       return;
     }
     st.innerHTML = `<main class="ingresso"><div class="fig">${figura('dentro', '?')}</div><h1>${T('Non sei ancora in elenco', "You're not on the list yet")}</h1>

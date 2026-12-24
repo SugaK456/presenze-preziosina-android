@@ -90,6 +90,11 @@ class MainActivity : Activity() {
         Promemoria.creaCanale(this)
         Promemoria.programma(this)
         if (savedInstanceState == null) gestisciLink(intent)
+        // chi ha usato l'area staff su un telefono non collegato a una stanza ci torna direttamente
+        if (savedInstanceState == null && intent?.action == Intent.ACTION_MAIN && !Prefs.collegato(this) && Prefs.sp(this).getBoolean("staff", false)) {
+            apriStaff()
+            return
+        }
         web.loadUrl(INDIRIZZO + "index.html")
         scaricaResidenza()
     }
@@ -191,6 +196,13 @@ class MainActivity : Activity() {
         try { startActivity(i) } catch (_: Exception) { messaggio(t("Nessuna app può aprirlo", "No app can open this")) }
     }
 
+    /** Area staff: il sito a schermo intero in Chrome (Google non permette l'accesso dentro una WebView) */
+    private fun apriStaff() {
+        Prefs.sp(this).edit().putBoolean("staff", true).apply()
+        apri(Intent(this, com.google.androidbrowserhelper.trusted.LauncherActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        if (!Prefs.collegato(this)) finish()   // riaprendo l'app si torna subito qui
+    }
+
     /** Indirizzo, punto di raccolta e reception: si compilano una volta sola nel sito (residenza.js). */
     private fun scaricaResidenza() {
         val c = applicationContext
@@ -289,6 +301,7 @@ class MainActivity : Activity() {
 
         @JavascriptInterface fun conferma() = runOnUiThread { Promemoria.chiudi(c); aggiorna() }
         @JavascriptInterface fun apriSito() = runOnUiThread { apri(Intent(Intent.ACTION_VIEW, Uri.parse(getString(R.string.url_web)))) }
+        @JavascriptInterface fun apriStaff() = runOnUiThread { this@MainActivity.apriStaff() }
         @JavascriptInterface fun incolla() = runOnUiThread { this@MainActivity.incolla() }
         @JavascriptInterface fun aggiungiWidget() = runOnUiThread { this@MainActivity.aggiungiWidget() }
         @JavascriptInterface fun permesso() = runOnUiThread { chiediPermessoNotifiche(forza = true) }
