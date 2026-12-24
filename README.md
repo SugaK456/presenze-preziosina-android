@@ -1,11 +1,17 @@
 # Presenze Preziosina – app Android
 
-App Android con **widget sulla Home** (pulsanti **ESCO** e **RIENTRO**) collegata alla web app https://presenze-preziosina.web.app.
+App Android con le stesse schermate della web app (Stato, Emergenza, Widget, Profilo) e **widget sulla Home** (pulsanti **Esco** e **Rientro**), collegata alla web app https://presenze-preziosina.web.app.
 
 - Nessun SDK Firebase e nessun login nell'app: si collega con il **codice pulsante** personale creato nella web app (link `preziosina://collega?c=…&p=…&k=…`).
 - Un tocco sul widget invia lo stato a Firestore (`pulsanti/{codice}`), senza aprire l'app.
 - Senza rete l'invio viene messo in coda (WorkManager) e parte appena torna la connessione; conta l'ultimo pulsante premuto.
 - Se il codice viene rigenerato/eliminato, il widget mostra "Codice non valido: apri l'app".
+
+## Struttura
+- `app/src/main/assets/app/`: schermate (HTML, CSS, JS) contenute nell'APK. `studente.css` e `studente.js` sono comuni con la web app; nessuna pagina viene caricata da internet.
+- `MainActivity.kt`: mostra le schermate e offre alla pagina l'oggetto `Presenze` (stato, invio, promemoria, widget).
+- `Invio.kt`, `Promemoria.kt`, `PresenzeWidget.kt`: invio in rete, notifiche, widget.
+- Indirizzo, punto di raccolta e reception arrivano da `residenza.js` del sito, letti come testo.
 
 ## Compilazione
 Ogni push su `main` avvia GitHub Actions (`.github/workflows/build.yml`) che produce l'APK firmato:

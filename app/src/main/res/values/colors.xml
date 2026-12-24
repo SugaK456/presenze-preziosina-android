@@ -1,18 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- stessa palette della web app -->
-    <color name="verde">#15803D</color>
-    <color name="verde_chiaro">#DCFCE7</color>
-    <color name="rosso">#B91C1C</color>
-    <color name="rosso_chiaro">#FEE2E2</color>
-    <color name="giallo">#92400E</color>
-    <color name="giallo_chiaro">#FEF3C7</color>
-    <color name="scuro">#0F172A</color>
-    <color name="testo">#0F172A</color>
-    <color name="grigio">#64748B</color>
-    <color name="grigio_testo">#475569</color>
-    <color name="bordo">#E2E8F0</color>
-    <color name="sfondo">#F1F5F9</color>
-    <color name="card">#FFFFFF</color>
-    <color name="rosa">#E11D48</color>
+    <color name="verde">#1C6E52</color>
+    <color name="nero">#121212</color>
+    <color name="grigio">#55605B</color>
 </resources>

@@ -14,19 +14,31 @@ object Prefs {
     fun progetto(c: Context): String? = sp(c).getString("progetto", null)
     fun chiave(c: Context): String? = sp(c).getString("chiave", null)
     fun stanza(c: Context): String? = sp(c).getString("stanza", null)
+    fun nome(c: Context): String? = sp(c).getString("nome", null)
+    fun cognome(c: Context): String? = sp(c).getString("cognome", null)
+    fun piano(c: Context): String? = sp(c).getString("piano", null)
+
+    /** Lingua scelta nell'app: vale anche per widget e notifiche */
+    fun t(c: Context, it: String, en: String): String = if (sp(c).getString("lingua", "it") == "en") en else it
     fun collegato(c: Context): Boolean = codice(c) != null && progetto(c) != null
 
     fun salvaCollegamento(c: Context, l: Collegamento) {
-        sp(c).edit()
+        val e = sp(c).edit()
             .putString("codice", l.codice)
             .putString("progetto", l.progetto)
             .putString("chiave", l.chiave)
             .putString("stanza", l.stanza)
+            .putString("nome", l.nome).putString("cognome", l.cognome).putString("piano", l.piano)
             .remove("stato").remove("esito").remove("ora")
-            .apply()
+        // lo stato che il sito conosceva al momento del collegamento
+        if (l.stato != null) e.putString("stato", l.stato).putString("esito", "ok").putLong("ora", l.ora ?: System.currentTimeMillis())
+        e.apply()
     }
 
-    fun scollega(c: Context) = sp(c).edit().clear().apply()
+    fun scollega(c: Context) {
+        val lingua = sp(c).getString("lingua", "it")
+        sp(c).edit().clear().putString("lingua", lingua).apply()
+    }
 
     /** esito: "invio" | "coda" | "ok" | "codice" (codice non valido) */
     fun setUltimo(c: Context, stato: String, esito: String) {
@@ -42,14 +54,16 @@ object Prefs {
     fun ora(c: Context): Long = sp(c).getLong("ora", 0L)
 }
 
-data class Collegamento(val codice: String, val progetto: String, val chiave: String?, val stanza: String?) {
+data class Collegamento(val codice: String, val progetto: String, val chiave: String?, val stanza: String?,
+    val nome: String? = null, val cognome: String? = null, val piano: String? = null, val stato: String? = null, val ora: Long? = null
+) {
     companion object {
         private val CODICE_OK = Regex("^[A-Za-z0-9]{20,64}$")
         private val PROGETTO_OK = Regex("^[a-z0-9-]{4,40}$")
         private val CHIAVE_OK = Regex("^[A-Za-z0-9_-]{10,80}$")
         private val STANZA_OK = Regex("^[A-Za-z0-9 ./-]{1,8}$")
 
-        /** Accetta il link preziosina://collega?c=...&p=...&k=...&s=STANZA (anche incollato con spazi attorno). */
+        /** Accetta il link preziosina://collega?c=...&p=...&k=...&s=STANZA&n=NOME&g=COGNOME&f=PIANO&t=STATO&a=ORA (anche incollato con spazi attorno). */
         fun daTesto(testo: String?): Collegamento? {
             if (testo.isNullOrBlank()) return null
             val inizio = testo.indexOf("preziosina://")
@@ -66,7 +80,10 @@ data class Collegamento(val codice: String, val progetto: String, val chiave: St
             if (!CODICE_OK.matches(c) || !PROGETTO_OK.matches(p)) return null
             if (k != null && !CHIAVE_OK.matches(k)) return null
             val st = u.getQueryParameter("s")?.trim()?.takeIf { STANZA_OK.matches(it) }
-            return Collegamento(c, p, k, st)
+            fun testo(k2: String) = u.getQueryParameter(k2)?.filter { !it.isISOControl() }?.trim()?.take(60)?.takeIf { it.isNotEmpty() }
+            val stato = u.getQueryParameter("t")?.takeIf { it == "dentro" || it == "fuori" }
+            val ora = u.getQueryParameter("a")?.toLongOrNull()?.takeIf { it in 1..System.currentTimeMillis() }
+            return Collegamento(c, p, k, st, testo("n"), testo("g"), testo("f")?.take(6), stato, ora)
         }
     }
 }

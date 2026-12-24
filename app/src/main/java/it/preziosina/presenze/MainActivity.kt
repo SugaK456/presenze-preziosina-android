@@ -1,6 +1,7 @@
 package it.preziosina.presenze
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.NotificationManager
 import android.appwidget.AppWidgetManager
@@ -10,98 +11,87 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import android.view.HapticFeedbackConstants
 import android.view.View
-import android.widget.EditText
-import android.widget.ImageView
-import android.widget.Switch
-import android.widget.TextView
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.LinearLayout
 import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
 
-/** Schermata principale: stesso stile della web app (barra scura, interruttore grande, card bianche). */
+/**
+ * L'app: mostra le pagine contenute nell'APK (assets/app), le stesse schermate della web app.
+ * Nessuna pagina arriva da internet. Invio, promemoria e widget restano codice Android.
+ */
 class MainActivity : Activity() {
 
-    private lateinit var sw: View
-    private lateinit var tGrande: TextView
-    private lateinit var tSub: TextView
-    private lateinit var tStato: TextView
-    private lateinit var iTessera: ImageView
-    private lateinit var tStanza: TextView
-    private lateinit var banner: View
-    private lateinit var tBanner: TextView
-    private lateinit var vOnline: View
-    private lateinit var sezioneCollega: View
-    private lateinit var sezionePromemoria: View
-    private lateinit var sezioneWidget: View
-    private lateinit var campoLink: EditText
-    private lateinit var sPromemoria: Switch
-    private lateinit var tOrari: TextView
-    private lateinit var bPermesso: TextView
-    private lateinit var bScollega: TextView
+    private lateinit var web: WebView
+    private lateinit var sopra: View
+    private lateinit var sotto: View
+    private var pronta = false
 
-    private val ascolta = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> runOnUiThread { aggiornaUi() } }
+    private val ascolta = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> aggiorna() }
 
+    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
-        @Suppress("DEPRECATION")
-        window.statusBarColor = getColor(R.color.scuro)
-
-        sw = findViewById(R.id.sw)
-        tGrande = findViewById(R.id.t_grande)
-        tSub = findViewById(R.id.t_sub)
-        tStato = findViewById(R.id.t_stato)
-        iTessera = findViewById(R.id.i_omina)
-        tStanza = findViewById(R.id.t_stanza)
-        banner = findViewById(R.id.banner)
-        tBanner = findViewById(R.id.t_banner)
-        vOnline = findViewById(R.id.v_online)
-        sezioneCollega = findViewById(R.id.sezione_collega)
-        sezionePromemoria = findViewById(R.id.sezione_promemoria)
-        sezioneWidget = findViewById(R.id.sezione_widget)
-        campoLink = findViewById(R.id.campo_link)
-        sPromemoria = findViewById(R.id.s_promemoria)
-        tOrari = findViewById(R.id.t_orari)
-        bPermesso = findViewById(R.id.b_permesso)
-        bScollega = findViewById(R.id.b_scollega)
-
-        // come nella web app: tocca l'interruttore per passare DENTRO <-> FUORI
-        sw.setOnClickListener {
-            if (!Prefs.collegato(this)) {
-                findViewById<View>(R.id.sezione_collega).requestFocus()
-                Toast.makeText(this, "Prima collega l'app al tuo profilo", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            premi(if (Prefs.stato(this) == "fuori") "dentro" else "fuori")
+        sopra = View(this)
+        sotto = View(this)
+        web = WebView(this)
+        val radice = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(sopra, LinearLayout.LayoutParams(MATCH_PARENT, 0))
+            addView(web, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            addView(sotto, LinearLayout.LayoutParams(MATCH_PARENT, 0))
         }
-        findViewById<View>(R.id.b_widget).setOnClickListener { aggiungiWidget() }
-        findViewById<View>(R.id.b_incolla).setOnClickListener { incolla() }
-        findViewById<View>(R.id.b_collega).setOnClickListener { collega(campoLink.text.toString()) }
-        findViewById<View>(R.id.b_web).setOnClickListener {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(getString(R.string.url_web))))
-        }
-        bPermesso.setOnClickListener { chiediPermessoNotifiche(forza = true) }
-        sPromemoria.setOnCheckedChangeListener { _, attivo ->
-            if (attivo != Promemoria.attivi(this)) {
-                Promemoria.setAttivi(this, attivo)
-                if (attivo) chiediPermessoNotifiche(forza = false)
+        setContentView(radice)
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false)
+            window.isNavigationBarContrastEnforced = false
+            radice.setOnApplyWindowInsetsListener { v, i ->
+                val b = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+                sopra.layoutParams = sopra.layoutParams.apply { height = b.top }
+                sotto.layoutParams = sotto.layoutParams.apply { height = b.bottom }
+                v.setPadding(b.left, 0, b.right, 0)
+                WindowInsets.CONSUMED
             }
         }
-        bScollega.setOnClickListener {
-            Promemoria.annulla(this)
-            Promemoria.chiudi(this)
-            Prefs.scollega(this)
-            PresenzeWidget.aggiornaTutti(this)
-            Toast.makeText(this, "App scollegata", Toast.LENGTH_SHORT).show()
+        barra(getColor(R.color.verde), Color.WHITE)
+
+        web.setBackgroundColor(getColor(R.color.verde))
+        web.isVerticalScrollBarEnabled = false
+        web.overScrollMode = View.OVER_SCROLL_NEVER
+        web.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            setSupportZoom(false)
         }
+        web.webViewClient = Pagine()
+        web.addJavascriptInterface(Telefono(), "Presenze")
 
         Promemoria.creaCanale(this)
         Promemoria.programma(this)
-        gestisciLink(intent)
+        if (savedInstanceState == null) gestisciLink(intent)
+        web.loadUrl(INDIRIZZO + "index.html")
+        scaricaResidenza()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -112,18 +102,112 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        web.onResume()
         Prefs.sp(this).registerOnSharedPreferenceChangeListener(ascolta)
-        aggiornaUi()
+        aggiorna()
     }
 
     override fun onPause() {
         Prefs.sp(this).unregisterOnSharedPreferenceChangeListener(ascolta)
+        web.onPause()
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        web.destroy()
+        super.onDestroy()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (web.canGoBack()) web.goBack() else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        aggiornaUi()
+        aggiorna()
+    }
+
+    private fun t(it: String, en: String) = Prefs.t(this, it, en)
+    private fun messaggio(testo: String) = Toast.makeText(this, testo, Toast.LENGTH_LONG).show()
+    private fun esegui(js: String) = runOnUiThread { if (pronta && !isDestroyed) web.evaluateJavascript(js, null) }
+    private fun aggiorna() = esegui("window.aggiornaApp && aggiornaApp()")
+
+    /** Colori delle barre di sistema, uguali a quelli della schermata */
+    private fun barra(alto: Int, basso: Int) {
+        sopra.setBackgroundColor(alto)
+        sotto.setBackgroundColor(basso)
+        val scure = Color.luminance(basso) > .5f   // icone scure su fondo chiaro
+        if (Build.VERSION.SDK_INT >= 30) {
+            @Suppress("DEPRECATION")
+            window.statusBarColor = Color.TRANSPARENT
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = Color.TRANSPARENT
+            val nav = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.insetsController?.setSystemBarsAppearance(if (scure) nav else 0, nav or WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS)
+        } else {
+            @Suppress("DEPRECATION")
+            window.statusBarColor = alto
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = basso
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = if (scure) View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0
+        }
+    }
+
+    // ---------------- pagine dell'APK ----------------
+
+    private inner class Pagine : WebViewClient() {
+        /** Tutto quello che la pagina chiede viene preso dall'APK: niente va in rete. */
+        override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse {
+            val u = r.url
+            val nome = u.path?.removePrefix("/").orEmpty()
+            if (u.host == HOST && !nome.contains("..")) try {
+                val tipo = when (nome.substringAfterLast('.')) {
+                    "html" -> "text/html"
+                    "js" -> "text/javascript"
+                    "css" -> "text/css"
+                    "woff2" -> "font/woff2"
+                    else -> "application/octet-stream"
+                }
+                return WebResourceResponse(tipo, if (tipo.startsWith("text")) "utf-8" else null, assets.open("app/$nome"))
+            } catch (_: IOException) { }
+            return WebResourceResponse("text/plain", "utf-8", 404, "Non trovato", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+        }
+
+        override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
+            if (r.url.host == HOST) return false
+            if (r.url.scheme == "tel") apri(Intent(Intent.ACTION_DIAL, r.url))
+            return true
+        }
+
+        override fun onPageFinished(v: WebView, url: String) {
+            pronta = true
+            aggiorna()
+        }
+    }
+
+    private fun apri(i: Intent) {
+        try { startActivity(i) } catch (_: Exception) { messaggio(t("Nessuna app può aprirlo", "No app can open this")) }
+    }
+
+    /** Indirizzo, punto di raccolta e reception: si compilano una volta sola nel sito (residenza.js). */
+    private fun scaricaResidenza() {
+        val c = applicationContext
+        Thread {
+            try {
+                val con = URL(getString(R.string.url_web) + "residenza.js").openConnection() as HttpURLConnection
+                con.connectTimeout = 8000
+                con.readTimeout = 8000
+                val testo = try {
+                    if (con.responseCode != 200) return@Thread
+                    con.inputStream.bufferedReader().use { val b = CharArray(20_000); val n = it.read(b); if (n > 0) String(b, 0, n) else "" }
+                } finally { con.disconnect() }
+                if (!testo.contains("export const RESIDENZA") || testo == Prefs.sp(c).getString("residenza", null)) return@Thread
+                Prefs.sp(c).edit().putString("residenza", testo).apply()
+                esegui("window.aggiornaResidenza && aggiornaResidenza()")
+            } catch (_: IOException) { /* senza rete resta quella salvata */ }
+        }.start()
     }
 
     // ---------------- collegamento ----------------
@@ -131,56 +215,30 @@ class MainActivity : Activity() {
     private fun gestisciLink(i: Intent?) {
         if (i?.action != Intent.ACTION_VIEW) return
         val l = Collegamento.daUri(i.data)
-        if (l == null) {
-            Toast.makeText(this, "Link di collegamento non valido", Toast.LENGTH_LONG).show()
-            return
-        }
-        salva(l)
-    }
-
-    private fun incolla() {
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val testo = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
-        if (testo.isNullOrBlank()) {
-            Toast.makeText(this, "Gli appunti sono vuoti: copia prima il link dalla web app", Toast.LENGTH_LONG).show()
-            return
-        }
-        campoLink.setText(testo)
-        collega(testo)
-    }
-
-    private fun collega(testo: String) {
-        val l = Collegamento.daTesto(testo)
-        if (l == null) {
-            Toast.makeText(this, "Non è un link valido (deve iniziare con preziosina://collega)", Toast.LENGTH_LONG).show()
-            return
-        }
-        salva(l)
+        if (l == null) messaggio(t("Link di collegamento non valido", "This link is not valid")) else salva(l)
     }
 
     private fun salva(l: Collegamento) {
         Prefs.salvaCollegamento(this, l)
         PresenzeWidget.aggiornaTutti(this)
         Promemoria.programma(this)
-        campoLink.setText("")
-        Toast.makeText(this, "App collegata. Ora aggiungi il widget alla Home.", Toast.LENGTH_LONG).show()
-        aggiornaUi()
-        chiediPermessoNotifiche(forza = false)
+        messaggio(t("App collegata", "App linked"))
+        aggiorna()
     }
 
-    // ---------------- azioni ----------------
-
-    private fun premi(stato: String) {
-        Thread { Azioni.inviaOraOInCoda(applicationContext, stato) }.start()
+    private fun incolla() {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val testo = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
+        val l = Collegamento.daTesto(testo)
+        if (l == null) messaggio(t("Non trovo il link copiato. Copialo dal sito, sezione Widget.", "No copied link found. Copy it from the website, Widget section.")) else salva(l)
     }
+
+    // ---------------- widget e notifiche ----------------
 
     private fun aggiungiWidget() {
         val m = getSystemService(AppWidgetManager::class.java)
-        if (m != null && m.isRequestPinAppWidgetSupported) {
-            m.requestPinAppWidget(ComponentName(this, PresenzeWidget::class.java), null, null)
-        } else {
-            Toast.makeText(this, "Tieni premuto su uno spazio vuoto della Home → Widget → Presenze Preziosina", Toast.LENGTH_LONG).show()
-        }
+        if (m != null && m.isRequestPinAppWidgetSupported) m.requestPinAppWidget(ComponentName(this, PresenzeWidget::class.java), null, null)
+        else messaggio(t("Tieni premuto sulla Home, tocca Widget e scegli Presenze", "Hold the Home screen, tap Widgets and choose Presenze"))
     }
 
     private fun notificheConsentite(): Boolean {
@@ -199,78 +257,79 @@ class MainActivity : Activity() {
                 Prefs.sp(this).edit().putBoolean("notifiche_chieste", true).apply()
                 requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
             }
-            forza -> startActivity(Intent("android.settings.APP_NOTIFICATION_SETTINGS")
-                .putExtra("android.provider.extra.APP_PACKAGE", packageName))
+            forza -> apri(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
         }
     }
 
-    private fun online(): Boolean {
-        val cm = getSystemService(ConnectivityManager::class.java) ?: return true
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
-        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    // ---------------- quello che la pagina può chiedere al telefono ----------------
+
+    @Suppress("unused")
+    private inner class Telefono {
+        private val c = applicationContext
+
+        @JavascriptInterface
+        fun stato(): String = JSONObject().apply {
+            put("collegato", Prefs.collegato(c))
+            put("stanza", Prefs.stanza(c)); put("nome", Prefs.nome(c)); put("cognome", Prefs.cognome(c)); put("piano", Prefs.piano(c))
+            put("stato", Prefs.stato(c)); put("esito", Prefs.esito(c)); put("ora", Prefs.ora(c))
+            put("inCorso", Promemoria.inCorso(c)); put("promemoria", Promemoria.attivi(c))
+            put("orari", JSONArray(Promemoria.ORARI.map { (h, m) -> "%02d:%02d".format(h, m) }))
+            put("notifiche", notificheConsentite()); put("widget", PresenzeWidget.presente(c))
+        }.toString()
+
+        @JavascriptInterface
+        fun residenza(): String = Prefs.sp(c).getString("residenza", "") ?: ""
+
+        @JavascriptInterface
+        fun segna(stato: String) {
+            if (stato != "dentro" && stato != "fuori") return
+            runOnUiThread { web.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY) }
+            Thread { Azioni.inviaOraOInCoda(c, stato, messaggi = false) }.start()
+        }
+
+        @JavascriptInterface fun conferma() = runOnUiThread { Promemoria.chiudi(c); aggiorna() }
+        @JavascriptInterface fun apriSito() = runOnUiThread { apri(Intent(Intent.ACTION_VIEW, Uri.parse(getString(R.string.url_web)))) }
+        @JavascriptInterface fun incolla() = runOnUiThread { this@MainActivity.incolla() }
+        @JavascriptInterface fun aggiungiWidget() = runOnUiThread { this@MainActivity.aggiungiWidget() }
+        @JavascriptInterface fun permesso() = runOnUiThread { chiediPermessoNotifiche(forza = true) }
+        /** La prima volta, finita la guida: chiede il permesso una volta sola */
+        @JavascriptInterface fun chiediNotifiche() = runOnUiThread { if (Promemoria.attivi(c)) chiediPermessoNotifiche(forza = false) }
+        @JavascriptInterface fun impostazioni() = runOnUiThread {
+            apri(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        }
+
+        @JavascriptInterface
+        fun promemoria(attivi: Boolean) = runOnUiThread {
+            Promemoria.setAttivi(c, attivi)
+            if (attivi) chiediPermessoNotifiche(forza = false)
+            aggiorna()
+        }
+
+        @JavascriptInterface
+        fun scollega() = runOnUiThread {
+            Promemoria.annulla(c)
+            Promemoria.chiudi(c)
+            Prefs.scollega(c)
+            PresenzeWidget.aggiornaTutti(c)
+            aggiorna()
+        }
+
+        @JavascriptInterface
+        fun lingua(l: String) {
+            val nuova = if (l == "en") "en" else "it"
+            if (Prefs.sp(c).getString("lingua", null) == nuova) return
+            Prefs.sp(c).edit().putString("lingua", nuova).apply()
+            PresenzeWidget.aggiornaTutti(c)
+        }
+
+        @JavascriptInterface
+        fun barra(alto: String, basso: String) = runOnUiThread {
+            try { barra(Color.parseColor(alto), Color.parseColor(basso)) } catch (_: IllegalArgumentException) { }
+        }
     }
 
-    // ---------------- interfaccia ----------------
-
-    private fun aggiornaUi() {
-        val collegato = Prefs.collegato(this)
-        val stato = Prefs.stato(this)
-        val fuori = stato == "fuori"
-
-        // interruttore
-        when {
-            !collegato -> {
-                sw.setBackgroundResource(R.drawable.switch_neutro)
-                tGrande.text = "CIAO"
-                tSub.text = "Collega l'app per iniziare"
-            }
-            fuori -> {
-                sw.setBackgroundResource(R.drawable.switch_fuori)
-                tGrande.text = "FUORI"
-                tSub.text = "Tocca quando rientri"
-            }
-            else -> {
-                sw.setBackgroundResource(R.drawable.switch_dentro)
-                tGrande.text = "DENTRO"
-                tSub.text = "Tocca quando esci"
-            }
-        }
-        iTessera.setImageResource(PresenzeWidget.immagine(this))
-        tStanza.text = if (collegato) PresenzeWidget.stanzaTesto(this) else "?"
-
-        // riga di stato
-        tStato.text = when {
-            !collegato -> "App non collegata"
-            stato == null -> "Nessuno stato inviato da questo telefono"
-            else -> {
-                val t = PresenzeWidget.testoStato(this)
-                if (t.startsWith("registrato")) "Aggiornato ${t.removePrefix("registrato ")}" else t
-            }
-        }
-
-        if (collegato && Prefs.stanza(this) == null)
-            tStato.text = "${tStato.text}\nPer vedere il numero della stanza ricollega l'app dalla web app."
-
-        // avviso promemoria
-        val allerta = collegato && Promemoria.inCorso(this)
-        banner.visibility = if (allerta) View.VISIBLE else View.GONE
-        tBanner.text = if (stato == null) "Segna se sei dentro o fuori." else "Ora risulti ${if (fuori) "FUORI" else "DENTRO"}: se non è così, tocca l'interruttore."
-
-        vOnline.alpha = if (online()) 1f else 0.3f
-
-        // sezioni
-        sezioneCollega.visibility = if (collegato) View.GONE else View.VISIBLE
-        sezionePromemoria.visibility = if (collegato) View.VISIBLE else View.GONE
-        sezioneWidget.visibility = if (collegato) View.VISIBLE else View.GONE
-        bScollega.visibility = if (collegato) View.VISIBLE else View.GONE
-
-        // promemoria
-        val attivi = Promemoria.attivi(this)
-        if (sPromemoria.isChecked != attivi) sPromemoria.isChecked = attivi
-        tOrari.text = if (attivi)
-            "Ti chiedo se sei ancora dentro o fuori alle ${Promemoria.orariTesto().replace("  ·  ", ", ")}."
-        else
-            "Promemoria spenti."
-        bPermesso.visibility = if (attivi && !notificheConsentite()) View.VISIBLE else View.GONE
+    companion object {
+        private const val HOST = "appassets.androidplatform.net"
+        private const val INDIRIZZO = "https://$HOST/"
     }
 }

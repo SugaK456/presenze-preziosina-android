@@ -53,28 +53,36 @@ object Rete {
 
 object Azioni {
     private const val LAVORO = "invio-stato"
+    val TURNO = Any()
+    private val numero = java.util.concurrent.atomic.AtomicInteger()
 
     /**
      * Prova a inviare subito. Se manca la rete, mette l'invio in coda (WorkManager)
      * e lo spedisce appena il telefono torna online. Va chiamata FUORI dal thread principale.
      */
-    fun inviaOraOInCoda(c: Context, stato: String) {
+    fun inviaOraOInCoda(c: Context, stato: String, messaggi: Boolean = true) {
         val ctx = c.applicationContext
         val codice = Prefs.codice(ctx) ?: return
         val progetto = Prefs.progetto(ctx) ?: return
+        val mio = numero.incrementAndGet()
         Promemoria.chiudi(ctx)   // premere un pulsante = stato controllato: la tessera torna del suo colore
         Prefs.setUltimo(ctx, stato, "invio")
         PresenzeWidget.aggiornaTutti(ctx)
-        try {
-            val code = Rete.invia(progetto, Prefs.chiave(ctx), codice, stato)
-            gestisciRisposta(ctx, stato, code, mostraMessaggi = true)
-            if (code in 200..299) WorkManager.getInstance(ctx).cancelUniqueWork(LAVORO)
-            else if (code >= 500 || code == 429) accoda(ctx, stato)
-        } catch (e: IOException) {
-            Prefs.setUltimo(ctx, stato, "coda")
-            PresenzeWidget.aggiornaTutti(ctx)
-            accoda(ctx, stato)
-            avviso(ctx, "Senza rete: lo invio appena torna il segnale")
+        // Un invio alla volta e in ordine: con due tocchi ravvicinati deve restare l'ultimo.
+        synchronized(TURNO) {
+            if (mio != numero.get()) return
+            try {
+                val code = Rete.invia(progetto, Prefs.chiave(ctx), codice, stato)
+                if (mio != numero.get()) return   // nel frattempo è stato toccato altro: ci pensa quell'invio
+                gestisciRisposta(ctx, stato, code, messaggi)
+                if (code >= 500 || code == 429) accoda(ctx, stato) else WorkManager.getInstance(ctx).cancelUniqueWork(LAVORO)
+            } catch (e: IOException) {
+                if (mio != numero.get()) return
+                Prefs.setUltimo(ctx, stato, "coda")
+                PresenzeWidget.aggiornaTutti(ctx)
+                accoda(ctx, stato)
+                if (messaggi) avviso(ctx, Prefs.t(ctx, "Senza rete: lo invio appena torna", "Offline: it will be sent once you reconnect"))
+            }
         }
     }
 
@@ -84,14 +92,14 @@ object Azioni {
             code in 200..299 -> {
                 Prefs.setUltimo(ctx, stato, "ok")
                 PresenzeWidget.aggiornaTutti(ctx)
-                if (mostraMessaggi) avviso(ctx, if (stato == "fuori") "Registrato: sei FUORI ✓" else "Registrato: sei DENTRO ✓")
+                if (mostraMessaggi) avviso(ctx, if (stato == "fuori") Prefs.t(ctx, "Registrato: sei fuori", "Saved: you are out") else Prefs.t(ctx, "Registrato: sei dentro", "Saved: you are in"))
                 true
             }
             code == 400 || code == 403 || code == 404 || code == 412 -> {
                 // codice rigenerato/eliminato o residente rimosso dall'elenco
                 Prefs.setUltimo(ctx, stato, "codice")
                 PresenzeWidget.aggiornaTutti(ctx)
-                if (mostraMessaggi) avviso(ctx, "Codice non valido: apri l'app e ricollegala")
+                if (mostraMessaggi) avviso(ctx, Prefs.t(ctx, "Codice non valido: ricollega l'app", "Code not valid: link the app again"))
                 false
             }
             else -> {
@@ -125,12 +133,17 @@ class InvioWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
         val codice = Prefs.codice(c) ?: return Result.failure()
         val progetto = Prefs.progetto(c) ?: return Result.failure()
         return try {
-            val code = withContext(Dispatchers.IO) { Rete.invia(progetto, Prefs.chiave(c), codice, stato) }
+            withContext(Dispatchers.IO) { synchronized(Azioni.TURNO) {
+            // vale solo se è ancora l'ultimo stato scelto e non è già partito
+            if (Prefs.stato(c) != stato || Prefs.esito(c) == "ok") return@synchronized Result.success()
+            val code = Rete.invia(progetto, Prefs.chiave(c), codice, stato)
+            if (Prefs.stato(c) != stato) return@synchronized Result.success()
             when {
                 Azioni.gestisciRisposta(c, stato, code, mostraMessaggi = false) -> Result.success()
                 code >= 500 || code == 429 -> Result.retry()
                 else -> Result.failure()
             }
+            } }
         } catch (e: IOException) {
             Result.retry()
         }

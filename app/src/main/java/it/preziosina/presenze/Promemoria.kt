@@ -9,6 +9,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
+import android.os.Build
 import java.util.Calendar
 
 /**
@@ -27,8 +28,6 @@ object Promemoria {
     const val AZ_FINE = "it.preziosina.presenze.FINE_PROMEMORIA"
     const val AZ_CONFERMA = "it.preziosina.presenze.CONFERMA"
     const val AZ_CAMBIA = "it.preziosina.presenze.CAMBIA"
-
-    fun orariTesto(): String = ORARI.joinToString("  ·  ") { (h, m) -> "%02d:%02d".format(h, m) }
 
     fun attivi(c: Context): Boolean = Prefs.sp(c).getBoolean("promemoria", true)
 
@@ -49,7 +48,7 @@ object Promemoria {
                 set(Calendar.HOUR_OF_DAY, h); set(Calendar.MINUTE, m)
                 set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
             }
-            if (cal.timeInMillis <= adesso + 30_000L) cal.add(Calendar.DAY_OF_YEAR, 1)
+            if (cal.timeInMillis <= adesso + 1_000L) cal.add(Calendar.DAY_OF_YEAR, 1)
             if (cal.timeInMillis < migliore) migliore = cal.timeInMillis
         }
         return migliore
@@ -61,12 +60,23 @@ object Promemoria {
         return PendingIntent.getBroadcast(c, req, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
-    /** Programma la prossima sveglia (senza permessi speciali: può arrivare con qualche minuto di ritardo). */
+    /** Sveglia puntuale; se il telefono non la concede, una normale (può arrivare in ritardo). */
+    private fun sveglia(am: AlarmManager, quando: Long, pi: PendingIntent) {
+        try {
+            if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, quando, pi)
+                return
+            }
+        } catch (_: SecurityException) { }
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, quando, pi)
+    }
+
+    /** Programma il prossimo promemoria. */
     fun programma(c: Context) {
         val am = c.getSystemService(AlarmManager::class.java) ?: return
         val pi = intento(c, AZ_SCATTA, 100)
         if (!attivi(c) || !Prefs.collegato(c)) { am.cancel(pi); return }
-        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, prossimo(), pi)
+        sveglia(am, prossimo(), pi)
     }
 
     fun annulla(c: Context) {
@@ -80,7 +90,7 @@ object Promemoria {
         val fino = System.currentTimeMillis() + DURATA_MS
         Prefs.sp(c).edit().putLong("promemoria_fino", fino).apply()
         c.getSystemService(AlarmManager::class.java)
-            ?.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, fino + 1000L, intento(c, AZ_FINE, 101))
+            ?.let { sveglia(it, fino + 1000L, intento(c, AZ_FINE, 101)) }
         PresenzeWidget.aggiornaTutti(c)
         mostraNotifica(c)
     }
@@ -106,30 +116,31 @@ object Promemoria {
 
     fun mostraNotifica(c: Context) {
         creaCanale(c)
+        fun t(it: String, en: String) = Prefs.t(c, it, en)
         val apri = PendingIntent.getActivity(
             c, 102, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val b = Notification.Builder(c, CANALE)
             .setSmallIcon(R.drawable.ic_notifica)
-            .setColor(0xFFFF7F96.toInt())
+            .setColor(0xFF1C6E52.toInt())
             .setContentIntent(apri)
             .setAutoCancel(true)
             .setTimeoutAfter(DURATA_MS)
             .setCategory(Notification.CATEGORY_REMINDER)
         when (Prefs.stato(c)) {
-            "fuori" -> b.setContentTitle("Sei ancora FUORI? 🚪")
-                .setContentText("Se nel frattempo il tuo stato è cambiato, aggiornalo con un tocco.")
-                .addAction(azione(c, "Sì, sono fuori", intento(c, AZ_CONFERMA, 103)))
-                .addAction(azione(c, "Ora sono dentro", intento(c, AZ_CAMBIA, 104, "dentro")))
-            "dentro" -> b.setContentTitle("Sei ancora DENTRO? 🏠")
-                .setContentText("Se nel frattempo il tuo stato è cambiato, aggiornalo con un tocco.")
-                .addAction(azione(c, "Sì, sono dentro", intento(c, AZ_CONFERMA, 103)))
-                .addAction(azione(c, "Ora sono fuori", intento(c, AZ_CAMBIA, 105, "fuori")))
-            else -> b.setContentTitle("Dove sei adesso?")
-                .setContentText("Segna se sei dentro o fuori dalla residenza.")
-                .addAction(azione(c, "Sono dentro", intento(c, AZ_CAMBIA, 104, "dentro")))
-                .addAction(azione(c, "Sono fuori", intento(c, AZ_CAMBIA, 105, "fuori")))
+            "fuori" -> b.setContentTitle(t("Sei ancora fuori?", "Are you still out?"))
+                .setContentText(t("Se sei rientrato, segnalo con un tocco.", "If you are back, tell us with one tap."))
+                .addAction(azione(c, t("Sì, sono fuori", "Yes, I'm out"), intento(c, AZ_CONFERMA, 103)))
+                .addAction(azione(c, t("Sono dentro", "I'm in"), intento(c, AZ_CAMBIA, 104, "dentro")))
+            "dentro" -> b.setContentTitle(t("Sei ancora dentro?", "Are you still in?"))
+                .setContentText(t("Se sei uscito, segnalo con un tocco.", "If you have left, tell us with one tap."))
+                .addAction(azione(c, t("Sì, sono dentro", "Yes, I'm in"), intento(c, AZ_CONFERMA, 103)))
+                .addAction(azione(c, t("Sono fuori", "I'm out"), intento(c, AZ_CAMBIA, 105, "fuori")))
+            else -> b.setContentTitle(t("Dove sei adesso?", "Where are you now?"))
+                .setContentText(t("Segna se sei dentro o fuori dalla residenza.", "Tell us if you are in or out of the residence."))
+                .addAction(azione(c, t("Sono dentro", "I'm in"), intento(c, AZ_CAMBIA, 104, "dentro")))
+                .addAction(azione(c, t("Sono fuori", "I'm out"), intento(c, AZ_CAMBIA, 105, "fuori")))
         }
         try {
             c.getSystemService(NotificationManager::class.java)?.notify(NOTIFICA_ID, b.build())
@@ -145,7 +156,7 @@ class PromemoriaReceiver : BroadcastReceiver() {
             Promemoria.AZ_FINE -> PresenzeWidget.aggiornaTutti(c)
             Promemoria.AZ_CONFERMA -> {
                 Promemoria.chiudi(c)
-                Azioni.avviso(c, "Perfetto, grazie! ✓")
+                Azioni.avviso(c, Prefs.t(c, "Grazie, stato confermato", "Thanks, status confirmed"))
             }
             Promemoria.AZ_CAMBIA -> {
                 val stato = i.getStringExtra("stato") ?: return
