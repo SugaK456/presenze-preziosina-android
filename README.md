@@ -16,6 +16,12 @@ App Android con le stesse schermate della web app (Stato, Emergenza, Widget, Pro
 ## Area staff
 Il pulsante "Area staff" apre il sito a schermo intero dentro Chrome (Trusted Web Activity), con l'accesso Google normale. Perché sparisca la barra dell'indirizzo, il sito deve pubblicare `.well-known/assetlinks.json` con l'impronta della chiave di firma.
 
+## Aggiornamenti automatici
+Ogni push su `main` crea una Release: i telefoni la trovano da soli (controllo due volte al giorno, `Aggiorna.kt`).
+- Android 12 o successivo, con aggiornamenti automatici attivati: si installa da sola a schermo spento.
+- Altrimenti arriva una notifica e basta confermare.
+- Il numero di versione è quello della build: non rinominare i tag `v1.0.N` né il file `presenze-preziosina.apk`, e non cambiare la chiave di firma.
+
 ## Compilazione
 Ogni push su `main` avvia GitHub Actions (`.github/workflows/build.yml`) che produce l'APK firmato:
 Actions → ultima esecuzione → Artifacts → `presenze-preziosina-apk`.

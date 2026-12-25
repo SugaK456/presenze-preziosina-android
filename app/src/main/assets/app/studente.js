@@ -177,13 +177,18 @@ function viewResidente(){
     else q.innerHTML = me._pending ? ((senza || lento) ? `<span>${T('Sei senza rete. Lo invio appena torna.', 'You are offline. It will be sent once you reconnect.')}</span>` : T('Invio in corso…', 'Sending…'))
       : `${ico(ICO.ok, 20)}${T('Registrato ', 'Saved ')}${esc(quandoTesto(me.aggiornato))}${via}`;
     const ore = oreDa(me.aggiornato), av = $('#avviso');
-    let testo = '', bottone = '', fai = null;
+    let testo = '', bottone = '', fai = null, dopo = null;
     if (me.codiceNo) { testo = T("Il tuo codice non vale più, quindi lo stato non parte. Ricollega l'app dal sito.", 'Your code is no longer valid, so your status is not sent. Link the app again from the website.'); bottone = T('Apri il sito', 'Open the website'); fai = () => NATIVO.apriSito(); }
     else if (me.attenta && !me.ignoto) { testo = T(`Controlla che il tuo status sia veritiero. Risulti ${fuori ? 'fuori' : 'dentro'}.`, `Check that your status is true. You are marked as ${fuori ? 'out' : 'in'}.`); bottone = T('Sì, è giusto', "Yes, that's right"); fai = () => NATIVO.conferma(); }
     else if (fuori && ore >= 48) testo = T(`Risulti fuori da ${Math.floor(ore / 24)} giorni. Se sei già rientrato, tocca Rientro. Se resti via, controlla di aver compilato il registro assenze.`, `You have been out for ${Math.floor(ore / 24)} days. If you are already back, tap I'm back. If you are staying away, check that you filled in the absence register.`);
     else if (fuori && ore > ORE_DA_VERIFICARE) testo = T(`Risulti fuori da ${Math.floor(ore)} ore. Se sei già rientrato, tocca Rientro.`, `You have been out for ${Math.floor(ore)} hours. If you are already back, tap I'm back.`);
+    else if (NATIVO && me.faseAgg === 'scarico') testo = T('Scarico la versione nuova…', 'Downloading the new version…');
+    else if (NATIVO && !me.ignoto && me.nuova && !me.autoAgg) { testo = T("C'è una versione nuova dell'app.", 'There is a new version of the app.'); bottone = T('Aggiorna', 'Update'); fai = () => NATIVO.aggiornaApp(); }
+    else if (NATIVO && !me.ignoto && me.autoPossibile && !me.autoAgg && !me.nonOra) { testo = T("Vuoi che l'app si aggiorni da sola?", 'Do you want the app to update by itself?'); bottone = T('Attiva', 'Turn on'); fai = () => NATIVO.aggiornaApp(); dopo = () => NATIVO.nonOra(); }
+    av.classList.toggle('calmo', !me.codiceNo && !me.attenta && !!(NATIVO && /versione nuova|new version|aggiorni|by itself/.test(testo)));
     av.hidden = !testo; av.classList.toggle('giallo', !!me.attenta && !me.codiceNo); av.textContent = testo;
     if (bottone) { const b = document.createElement('button'); b.textContent = bottone; b.onclick = fai; av.append(b); }
+    if (dopo) { const b = document.createElement('button'); b.className = 'tenue'; b.textContent = T('Non ora', 'Not now'); b.onclick = dopo; av.append(b); }
     const sw = $('#sw'); sw.classList.toggle('rientro', fuori || !!me.ignoto); $('#sw2').hidden = !me.ignoto;
     sw.innerHTML = ico(fuori ? ICO.rientro : ICO.esco, 42) + (fuori ? `<span><b>${T('Rientro', "I'm back")}</b><small>${T('Tocca quando torni in residenza', 'Tap when you return to the residence')}</small></span>`
       : `<span><b>${T('Esco', "I'm leaving")}</b><small>${T('Tocca quando lasci la residenza', 'Tap when you leave the residence')}</small></span>`);
@@ -286,11 +291,24 @@ function viewResidente(){
     $('#provaF')?.addEventListener('click', prova('fuori')); $('#provaD')?.addEventListener('click', prova('dentro'));
   }
 
+  /* solo nell'app Android: versione installata e aggiornamenti */
+  function aggiornamenti(){
+    if (!NATIVO) return '';
+    const s = me.faseAgg === 'scarico' ? T('Scarico la versione nuova…', 'Downloading the new version…')
+      : me.faseAgg === 'errore' ? T('Non è riuscito. Controlla la rete e riprova.', 'It did not work. Check your connection and try again.')
+      : me.autoAgg ? (me.nuova ? T("Una versione nuova è pronta: si installa da sola quando non usi il telefono.", 'A new version is ready: it installs by itself when you are not using the phone.') : T("L'app si aggiorna da sola.", 'The app updates by itself.'))
+      : me.nuova ? T("C'è una versione nuova.", 'There is a new version.')
+      : me.autoPossibile ? T("Attivali una volta: poi l'app si aggiorna da sola. Android ti chiede un permesso e una conferma.", 'Turn them on once, then the app updates by itself. Android asks for a permission and a confirmation.')
+      : T('Quando esce una versione nuova ti avvisiamo, e confermi con un tocco.', 'When a new version comes out we let you know, and you confirm with one tap.');
+    const b = me.faseAgg === 'scarico' ? '' : me.nuova ? T('Aggiorna adesso', 'Update now') : me.autoPossibile && !me.autoAgg ? T('Attiva gli aggiornamenti automatici', 'Turn on automatic updates') : '';
+    return `<section class="blocco"><h2>${T('Aggiornamenti', 'Updates')}</h2><p>${s}</p>${b ? `<button class="bt chiaro" id="agg" style="margin-top:14px">${b}</button>` : ''}<p class="nota" style="margin-top:12px">${T('Versione', 'Version')} ${esc(me.versione)}</p></section>`;
+  }
+
   function disegnaProfilo(){
     const el = $('#v-profilo'), fuori = me.stato === 'fuori', ul = a => `<ul>${a.map(x => `<li>${x}</li>`).join('')}</ul>`;
     const collegamento = `<section class="blocco"><h2>${T('App collegata', 'App linked')}</h2><p>${me.nome ? T("C'è un errore nei tuoi dati? Dillo in reception, poi ricollega l'app dal sito.", 'Something wrong in your details? Tell reception, then link the app again from the website.') : T("Per vedere qui nome e piano, apri il sito e tocca di nuovo «Collega l'app».", 'To see your name and floor here, open the website and tap “Link the app” again.')}</p>
         <button class="bt chiaro" id="sito" style="margin-top:14px">${T('Apri il sito', 'Open the website')}</button>
-        <p class="nota" style="margin-top:12px">${T("Se cambi stato dal sito, qui non lo vedi: l'app mostra l'ultimo tocco fatto da questo telefono.", 'If you change your status on the website, you will not see it here: the app shows the last tap made on this phone.')}</p></section>`;
+        <p class="nota" style="margin-top:12px">${T("Se cambi stato dal sito, qui non lo vedi: l'app mostra l'ultimo tocco fatto da questo telefono.", 'If you change your status on the website, you will not see it here: the app shows the last tap made on this phone.')}</p></section>${aggiornamenti()}`;
     el.innerHTML = `<div class="capo"><h1>${T('Il tuo profilo', 'Your profile')}</h1><div class="badge2 ${fuori ? 'fuori' : ''}"><svg class="faccia" viewBox="-72 -127 60 68" aria-hidden="true"><g>${personaggio(fuori ? 'fuori' : 'dentro', '')}</g></svg><div><b>${esc(nomeCompleto(me))}</b><div class="num">${esc(me.camera)}</div><small>${T('Stanza', 'Room')}${me.piano != null && me.piano !== '' ? ', ' + pianoTesto(esc(me.piano)) : ''}</small></div></div></div>
       ${NATIVO ? collegamento : `<section class="blocco"><h2>${T('I tuoi dati', 'Your details')}</h2><dl class="dati"><div><dt>${T('Telefono', 'Phone')}</dt><dd>${esc(me.telefono) || T('Non inserito', 'Not added')}</dd></div><div><dt>Email</dt><dd>${esc(store.myId())}</dd></div></dl>
         <p class="nota" style="margin-top:12px">${T("C'è un errore? Dillo in reception: li corregge lo staff. Il telefono serve per chiamarti in un'emergenza.", 'Something wrong? Tell reception: the staff will fix it. Your phone number is used to call you in an emergency.')}</p></section>`}
@@ -302,7 +320,7 @@ function viewResidente(){
     $('#lin2').onclick = () => cambiaLingua(viewResidente);
     $('#riguida').onclick = guida;
     $('#esci')?.addEventListener('click', async () => { if (await chiedi(T('Per segnare quando esci e rientri dovrai accedere di nuovo. Ti disconnetto?', 'You will have to sign in again to save when you leave and return. Sign out?'), T('Disconnetti', 'Sign out'))) store.logout(); });
-    if (NATIVO) { $('#staff').onclick = () => NATIVO.apriStaff(); $('#sito').onclick = () => NATIVO.apriSito(); $('#esci').replaceWith($('#esci').cloneNode(true)); $('#esci').onclick = async () => { if (await chiedi(T('Il widget e i promemoria smettono di funzionare. Scollego l\'app?', 'The widget and reminders will stop working. Unlink the app?'), T('Scollega', 'Unlink'))) NATIVO.scollega(); }; }
+    if (NATIVO) { $('#agg')?.addEventListener('click', () => NATIVO.aggiornaApp()); $('#staff').onclick = () => NATIVO.apriStaff(); $('#sito').onclick = () => NATIVO.apriSito(); $('#esci').replaceWith($('#esci').cloneNode(true)); $('#esci').onclick = async () => { if (await chiedi(T('Il widget e i promemoria smettono di funzionare. Scollego l\'app?', 'The widget and reminders will stop working. Unlink the app?'), T('Scollega', 'Unlink'))) NATIVO.scollega(); }; }
     if (!store.demo) return;
     const s = $('#chi-prova'), u = store.subscribeAll(d => { s.innerHTML = Object.entries(d).sort((a, b) => ordina(a[1], b[1])).map(([id, r]) => `<option value="${esc(id)}" ${id === store.myId() ? 'selected' : ''}>${esc(r.camera)}, ${esc(nomeCompleto(r))}</option>`).join(''); }); u();
     s.onchange = () => { statoVisto = null; offriAnnulla(null); store.setMyId(s.value); };
