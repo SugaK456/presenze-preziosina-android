@@ -89,6 +89,8 @@ class MainActivity : Activity() {
 
         Promemoria.creaCanale(this)
         Promemoria.programma(this)
+        Aggiorna.programma(this)
+        if (Aggiorna.fase(this) == "scarico") Aggiorna.setFase(this, "")   // interrotto a metà
         if (savedInstanceState == null) gestisciLink(intent)
         // chi ha usato l'area staff su un telefono non collegato a una stanza ci torna direttamente
         if (savedInstanceState == null && intent?.action == Intent.ACTION_MAIN && !Prefs.collegato(this) && Prefs.sp(this).getBoolean("staff", false)) {
@@ -107,12 +109,15 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        visibile = true
         web.onResume()
         Prefs.sp(this).registerOnSharedPreferenceChangeListener(ascolta)
         aggiorna()
+        riprendiAggiornamento()
     }
 
     override fun onPause() {
+        visibile = false
         Prefs.sp(this).unregisterOnSharedPreferenceChangeListener(ascolta)
         web.onPause()
         super.onPause()
@@ -225,6 +230,7 @@ class MainActivity : Activity() {
     // ---------------- collegamento ----------------
 
     private fun gestisciLink(i: Intent?) {
+        if (i?.action == Aggiorna.AZ_APRI) { i.action = null; aggiornaApp(); return }
         if (i?.action != Intent.ACTION_VIEW) return
         val l = Collegamento.daUri(i.data)
         if (l == null) messaggio(t("Link di collegamento non valido", "This link is not valid")) else salva(l)
@@ -243,6 +249,33 @@ class MainActivity : Activity() {
         val testo = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
         val l = Collegamento.daTesto(testo)
         if (l == null) messaggio(t("Non trovo il link copiato. Copialo dal sito, sezione Widget.", "No copied link found. Copy it from the website, Widget section.")) else salva(l)
+    }
+
+    // ---------------- aggiornamenti ----------------
+
+    /** Un tocco: se manca il permesso apre la pagina giusta delle impostazioni, poi continua da sola al ritorno. */
+    private fun aggiornaApp() {
+        if (!Aggiorna.permesso(this)) {
+            Prefs.sp(this).edit().putLong("agg_attende", System.currentTimeMillis()).apply()
+            messaggio(t("Attiva l'interruttore, poi torna indietro", "Turn on the switch, then go back"))
+            apri(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", packageName, null)))
+            return
+        }
+        if (Aggiorna.fase(this) == "scarico") return
+        Aggiorna.setFase(this, "scarico")
+        val c = applicationContext
+        Thread {
+            try { Aggiorna.esegui(c, ancheUguale = !Aggiorna.automatica(c)) } catch (_: Exception) { Aggiorna.setFase(c, "errore") }
+        }.start()
+    }
+
+    /** Alcuni Android chiudono l'app quando si dà il permesso: per questo l'attesa è salvata. */
+    private fun riprendiAggiornamento() {
+        val da = Prefs.sp(this).getLong("agg_attende", 0L)
+        if (da == 0L) return
+        val valida = System.currentTimeMillis() - da < 10 * 60_000L
+        Prefs.sp(this).edit().remove("agg_attende").apply()
+        if (valida && Aggiorna.permesso(this)) aggiornaApp()
     }
 
     // ---------------- widget e notifiche ----------------
@@ -286,6 +319,8 @@ class MainActivity : Activity() {
             put("stato", Prefs.stato(c)); put("esito", Prefs.esito(c)); put("ora", Prefs.ora(c))
             put("inCorso", Promemoria.inCorso(c)); put("promemoria", Promemoria.attivi(c))
             put("orari", JSONArray(Promemoria.ORARI.map { (h, m) -> "%02d:%02d".format(h, m) }))
+            put("versione", Aggiorna.nome(c)); put("nuova", Aggiorna.disponibile(c)); put("autoAgg", Aggiorna.automatica(c))
+            put("autoPossibile", Aggiorna.possibile()); put("faseAgg", Aggiorna.fase(c)); put("nonOra", Prefs.sp(c).getBoolean("agg_non_ora", false))
             put("notifiche", notificheConsentite()); put("widget", PresenzeWidget.presente(c))
         }.toString()
 
@@ -302,6 +337,8 @@ class MainActivity : Activity() {
         @JavascriptInterface fun conferma() = runOnUiThread { Promemoria.chiudi(c); aggiorna() }
         @JavascriptInterface fun apriSito() = runOnUiThread { apri(Intent(Intent.ACTION_VIEW, Uri.parse(getString(R.string.url_web)))) }
         @JavascriptInterface fun apriStaff() = runOnUiThread { this@MainActivity.apriStaff() }
+        @JavascriptInterface fun aggiornaApp() = runOnUiThread { this@MainActivity.aggiornaApp() }
+        @JavascriptInterface fun nonOra() = Prefs.sp(c).edit().putBoolean("agg_non_ora", true).apply()
         @JavascriptInterface fun incolla() = runOnUiThread { this@MainActivity.incolla() }
         @JavascriptInterface fun aggiungiWidget() = runOnUiThread { this@MainActivity.aggiungiWidget() }
         @JavascriptInterface fun permesso() = runOnUiThread { chiediPermessoNotifiche(forza = true) }
@@ -342,6 +379,10 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        /** L'app è sullo schermo: niente aggiornamenti automatici in questo momento */
+        @Volatile var visibile = false
+            private set
+
         private const val HOST = "appassets.androidplatform.net"
         private const val INDIRIZZO = "https://$HOST/"
     }

@@ -171,6 +171,8 @@ class PromemoriaReceiver : BroadcastReceiver() {
 /** Dopo riavvio, aggiornamento dell'app o cambio d'ora: riprogramma i promemoria. */
 class AvvioReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
+        if (i.action == Intent.ACTION_MY_PACKAGE_REPLACED) Aggiorna.fatto(c)
+        Aggiorna.programma(c)
         Promemoria.programma(c)
         PresenzeWidget.aggiornaTutti(c)
     }

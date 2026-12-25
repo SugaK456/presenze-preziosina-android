@@ -8,6 +8,9 @@
     <!-- promemoria puntuali: senza, Android può ritardarli anche di un'ora -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- aggiornamenti dell'app dalle Release di GitHub (vedi Aggiorna.kt) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <queries>
         <intent><action android:name="android.support.customtabs.action.CustomTabsService" /></intent>
@@ -72,6 +75,10 @@
         <!-- sveglie dei promemoria e pulsanti della notifica (solo interni) -->
         <receiver
             android:name=".PromemoriaReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".AggiornaReceiver"
             android:exported="false" />
 
         <!-- riprogramma i promemoria dopo riavvio / aggiornamento / cambio ora -->
