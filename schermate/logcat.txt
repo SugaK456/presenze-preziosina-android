@@ -1,0 +1,120 @@
+12-25 10:46:34.884  1085  1085 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.884  2902  2902 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.884  1556  1556 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.884  1612  1612 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.884  1326  1326 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.884  1362  1362 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.884  1174  1174 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.884  3085  3085 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.884  1402  1402 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.884  2520  2520 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.885  2826  2826 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.885  1883  1883 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.885  2852  2852 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.886  1460  1460 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.886   552   552 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.886  1427  1427 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.886  1216  1216 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.886  1533  1533 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.887  1085  1085 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.887  3085  3085 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.887  1612  1612 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.887  1460  1460 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.887  1427  1427 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.887  1326  1326 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.887  1174  1174 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.887  2852  2852 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.887  1533  1533 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.887  1216  1216 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.888   552   610 D PackageInstallerSession: Marking session 1355974946 as applied
+12-25 10:46:34.888   552   552 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.889  1406  1406 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.891  1406  1406 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.891  1402  1402 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.891  1020  1020 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.892  1883  1883 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.892  1020  1020 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.892  2826  2826 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.892  1486  1486 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.893  2520  2520 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.893  2902  2902 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.893  1556  1556 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.893  1362  1362 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.893  2073  2073 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.896  1064  1064 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.896  1064  1064 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.896   552   878 I SdkSandboxManager: No SDKs used. Skipping SDK data reconcilation for CallingInfo{mUid=10210, mPackageName='it.preziosina.presenze, mAppProcessToken='null'}
+12-25 10:46:34.897   552   552 I Telecom : CarModeTracker: Package it.preziosina.presenze is not tracked.: SSH.oR@AQQ🔒
+12-25 10:46:34.897  3581  3581 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.897  3581  3581 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.902   552   868 D ShortcutService: replacing package: it.preziosina.presenze userId0
+12-25 10:46:34.902   552   868 D ShortcutService: handlePackageUpdateFinished: it.preziosina.presenze user=0
+12-25 10:46:34.902   552   868 D ShortcutService: rescanPackageIfNeeded 0@it.preziosina.presenze, forceRescan=true , isNewApp=true
+12-25 10:46:34.902   552   868 D ShortcutService: Package it.preziosina.presenze has 0 manifest shortcut(s), and 0 share target(s)
+12-25 10:46:34.907   905   905 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.907   552   878 I SdkSandboxManager: No SDKs used. Skipping SDK data reconcilation for CallingInfo{mUid=10210, mPackageName='it.preziosina.presenze, mAppProcessToken='null'}
+12-25 10:46:34.908   905   905 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.912   552   587 I ActivityManager: Start proc 4829:it.preziosina.presenze/u0a210 for broadcast {it.preziosina.presenze/it.preziosina.presenze.AvvioReceiver}
+12-25 10:46:34.927   916   916 I SafetyLabelChangedBroadcastReceiver: received broadcast packageName: it.preziosina.presenze, current user: UserHandle{0}, packageChangeEvent: UPDATE, intent user: UserHandle{0}
+12-25 10:46:34.927   916   916 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.954  1362  1374 W .apps.wellbeing: ApkAssets: Deleting an ApkAssets object '<empty> and /system/priv-app/GooglePackageInstaller/GooglePackageInstaller.apk' with 1 weak references
+12-25 10:46:34.959  1174  1182 W s.nexuslauncher: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~GWHE2dA9TaM7vNIciBtsBA==/it.preziosina.presenze-gP9yTHC8QubYcJm5HG6a5w==/base.apk' with 1 weak references
+12-25 10:46:34.967  1362  1374 W .apps.wellbeing: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~GWHE2dA9TaM7vNIciBtsBA==/it.preziosina.presenze-gP9yTHC8QubYcJm5HG6a5w==/base.apk' with 1 weak references
+12-25 10:46:34.969  4829  4829 D nativeloader: Configuring clns-7 for other apk /data/app/~~998VFUmLzTa66gE4IXANjg==/it.preziosina.presenze-CRQwwHDqmYzoHPuZZLROsg==/base.apk. target_sdk_version=35, uses_libraries=, library_path=/data/app/~~998VFUmLzTa66gE4IXAN
+12-25 10:46:34.973  1084  1084 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:34.973  1084  1084 D CarrierSvcBindHelper: onPackageUpdateFinished: it.preziosina.presenze
+12-25 10:46:34.981  1084  1084 D CarrierSvcBindHelper: onPackageModified: it.preziosina.presenze
+12-25 10:46:34.996  1084  1275 D ImsResolver: maybeAddedImsService, packageName: it.preziosina.presenze
+12-25 10:46:34.996  1084  1084 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:35.018  4829  4829 D WM-WrkMgrInitializer: Initializing WorkManager with default configuration.
+12-25 10:46:35.027  1216  1226 W .gms.persistent: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~GWHE2dA9TaM7vNIciBtsBA==/it.preziosina.presenze-gP9yTHC8QubYcJm5HG6a5w==/base.apk' with 1 weak references
+12-25 10:46:35.032  1406  1424 W ogle.android.as: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~v-nqvMPMVB8RSNq40MIObg==/it.preziosina.presenze-JuZ517aGH3FKMqn_j5hUMA==/base.apk' with 1 weak references
+12-25 10:46:35.032  1406  1424 W ogle.android.as: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~GWHE2dA9TaM7vNIciBtsBA==/it.preziosina.presenze-gP9yTHC8QubYcJm5HG6a5w==/base.apk' with 1 weak references
+12-25 10:46:35.034  4829  4829 D WM-PackageManagerHelper: Skipping component enablement for androidx.work.impl.background.systemjob.SystemJobService
+12-25 10:46:35.034  4829  4829 D WM-Schedulers: Created SystemJobScheduler and enabled SystemJobService
+12-25 10:46:35.047  1174  1213 D PackageUpdatedTask: Package updated: mOp=UPDATE packages=[it.preziosina.presenze]
+12-25 10:46:35.048  1406  1406 I AiAiEcho: AppFetcherImpl onPackageChanged it.preziosina.presenze.
+12-25 10:46:35.051  1406  2218 I AiAiEcho: AppIndexer Package:[it.preziosina.presenze] UserProfile:[0] Enabled:[true].
+12-25 10:46:35.051  1406  2218 I AiAiEcho: AppFetcherImplV2 updateApps package:[it.preziosina.presenze], userId:[0], reason:[package is updated.].
+12-25 10:46:35.110   905   912 W ndroid.systemui: ApkAssets: Deleting an ApkAssets object '<empty> and /data/app/~~GWHE2dA9TaM7vNIciBtsBA==/it.preziosina.presenze-gP9yTHC8QubYcJm5HG6a5w==/base.apk' with 3 weak references
+12-25 10:46:35.413  1216  4857 I ProximityAuth: [RecentAppsMediator] Package added: (user=UserHandle{0}) it.preziosina.presenze
+12-25 10:46:35.436  1486  4852 W SQLiteLog: (28) double-quoted string literal: "it.preziosina.presenze"
+12-25 10:46:43.100  3756  3756 I artd    : Dex parent of /data/app/~~998VFUmLzTa66gE4IXANjg==/it.preziosina.presenze-CRQwwHDqmYzoHPuZZLROsg==/base.apk is not writable: Permission denied
+12-25 10:46:43.100  3756  3756 I artd    : GetBestInfo checking odex in dalvik-cache (/data/dalvik-cache/x86_64/data@app@~~998VFUmLzTa66gE4IXANjg==@it.preziosina.presenze-CRQwwHDqmYzoHPuZZLROsg==@base.apk@classes.dex)
+12-25 10:46:43.100  3756  3756 I artd    : Loading /data/dalvik-cache/x86_64/data@app@~~998VFUmLzTa66gE4IXANjg==@it.preziosina.presenze-CRQwwHDqmYzoHPuZZLROsg==@base.apk@classes.dex with executable: 0
+12-25 10:46:43.100  3756  3756 I artd    : OatFileAssistant test for existing oat file /data/dalvik-cache/x86_64/data@app@~~998VFUmLzTa66gE4IXANjg==@it.preziosina.presenze-CRQwwHDqmYzoHPuZZLROsg==@base.apk@classes.dex: File /data/dalvik-cache/x86_64/data@app@~
+12-25 10:46:43.100  3756  3756 I artd    : GetBestInfo checking odex next to the dex file (/data/app/~~998VFUmLzTa66gE4IXANjg==/it.preziosina.presenze-CRQwwHDqmYzoHPuZZLROsg==/oat/x86_64/base.odex)
+12-25 10:46:43.100  3756  3756 I artd    : Loading /data/app/~~998VFUmLzTa66gE4IXANjg==/it.preziosina.presenze-CRQwwHDqmYzoHPuZZLROsg==/oat/x86_64/base.odex with executable: 0
+12-25 10:46:43.100  3756  3756 I artd    : Successfully loaded /data/app/~~998VFUmLzTa66gE4IXANjg==/it.preziosina.presenze-CRQwwHDqmYzoHPuZZLROsg==/oat/x86_64/base.odex with executable: 0
+12-25 10:46:43.100  3756  3756 I artd    : /data/app/~~998VFUmLzTa66gE4IXANjg==/it.preziosina.presenze-CRQwwHDqmYzoHPuZZLROsg==/oat/x86_64/base.odex is kOatUpToDate with filter verify
+12-25 10:46:43.117  3756  3756 I artd    : Dex parent of /data/app/~~998VFUmLzTa66gE4IXANjg==/it.preziosina.presenze-CRQwwHDqmYzoHPuZZLROsg==/base.apk is not writable: Permission denied
+12-25 10:46:43.117  3756  3756 I artd    : GetBestInfo checking odex in dalvik-cache (/data/dalvik-cache/x86_64/data@app@~~998VFUmLzTa66gE4IXANjg==@it.preziosina.presenze-CRQwwHDqmYzoHPuZZLROsg==@base.apk@classes.dex)
+12-25 10:46:43.117  3756  3756 I artd    : Loading /data/dalvik-cache/x86_64/data@app@~~998VFUmLzTa66gE4IXANjg==@it.preziosina.presenze-CRQwwHDqmYzoHPuZZLROsg==@base.apk@classes.dex with executable: 0
+12-25 10:46:43.117  3756  3756 I artd    : OatFileAssistant test for existing oat file /data/dalvik-cache/x86_64/data@app@~~998VFUmLzTa66gE4IXANjg==@it.preziosina.presenze-CRQwwHDqmYzoHPuZZLROsg==@base.apk@classes.dex: File /data/dalvik-cache/x86_64/data@app@~
+12-25 10:46:43.117  3756  3756 I artd    : GetBestInfo checking odex next to the dex file (/data/app/~~998VFUmLzTa66gE4IXANjg==/it.preziosina.presenze-CRQwwHDqmYzoHPuZZLROsg==/oat/x86_64/base.odex)
+12-25 10:46:43.117  3756  3756 I artd    : Loading /data/app/~~998VFUmLzTa66gE4IXANjg==/it.preziosina.presenze-CRQwwHDqmYzoHPuZZLROsg==/oat/x86_64/base.odex with executable: 0
+12-25 10:46:43.117  3756  3756 I artd    : Successfully loaded /data/app/~~998VFUmLzTa66gE4IXANjg==/it.preziosina.presenze-CRQwwHDqmYzoHPuZZLROsg==/oat/x86_64/base.odex with executable: 0
+12-25 10:46:43.117  3756  3756 I artd    : /data/app/~~998VFUmLzTa66gE4IXANjg==/it.preziosina.presenze-CRQwwHDqmYzoHPuZZLROsg==/oat/x86_64/base.odex is kOatUpToDate with filter verify
+12-25 10:46:43.449   552  2335 V SplashScreenExceptionList: SplashScreen checking exception for package it.preziosina.presenze (target sdk:35) -> false
+12-25 10:46:43.522   552  2335 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=it.preziosina.presenze/.MainActivity} with LAUNCH_SINGLE_TASK from uid 0 (BAL_ALLOW_ALLOWLISTED_UID) result code=0
+12-25 10:46:43.614   552  2336 D CoreBackPreview: Window{ebb3e0a u0 Splash Screen it.preziosina.presenze}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@84e8c98, mPriority=0, mIsAnimationCallback=fal
+12-25 10:46:43.688  1174  1174 I TopTaskTracker: onTaskMovedToFront: (moved taskInfo to front) taskId=11, baseIntent=Intent { flg=0x10000000 cmp=it.preziosina.presenze/.MainActivity }
+12-25 10:46:44.127   552   587 I ActivityManager: Start proc 4935:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0i4 for  {it.preziosina.presenze/org.chromium.content.app.SandboxedProcessService0:0}
+12-25 10:46:44.676   552   577 W ProcessStats: Tracking association SourceState{4a76b04 it.preziosina.presenze/10210 BTop #6428} whose proc state 2 is better than process ProcessState{4eb7dc1 com.google.android.webview:webview_service/10151 pkg=com.google.andr
+12-25 10:46:44.691  3071  3071 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:44.726  3071  3071 D ActivityThread: Package [it.preziosina.presenze] reported as REPLACED, but missing application info. Assuming REMOVED.
+12-25 10:46:44.754   552  1507 D ConnectivityService: requestNetwork for uid/pid:10210/4829 activeRequest: null callbackRequest: 155 [NetworkRequest [ REQUEST id=156, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid
+12-25 10:46:44.808   552   820 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=156, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10210 RequestorUid: 10210 RequestorPkg: it.preziosina.presen
+12-25 10:46:44.808   552   820 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=156, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10210 RequestorUid: 10210 RequestorPkg: it.preziosina.
+12-25 10:46:44.808   552   820 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=156, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10210 RequestorUid: 10210 RequestorPkg: it.preziosina.presenze Unde
+12-25 10:46:44.808   552   820 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=156, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED&NOT_BANDWIDTH_CONSTRAINED Uid: 10210 RequestorUid: 10210 RequestorPkg: it.preziosina.pres
+12-25 10:46:44.914   552  1953 D CoreBackPreview: Window{cbcb02a u0 it.preziosina.presenze/it.preziosina.presenze.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@51c29d0, mPriority=0, mI
+12-25 10:46:45.128   552   574 I ActivityTaskManager: Displayed it.preziosina.presenze/.MainActivity for user 0: +1s826ms
+12-25 10:46:45.191   552   679 I ImeTracker: it.preziosina.presenze:7d35b687: onRequestHide at ORIGIN_SERVER reason HIDE_UNSPECIFIED_WINDOW fromUser false
+12-25 10:46:45.191   552   679 I ImeTracker: it.preziosina.presenze:7d35b687: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-25 10:46:45.194  1326  1326 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1986 onStartInput(EditorInfo{EditorInfo{packageName=it.preziosina.presenze, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoCo
+12-25 10:46:45.608   552  1507 D CoreBackPreview: Window{ebb3e0a u0 Splash Screen it.preziosina.presenze EXITING}: Setting back callback null
+12-25 10:46:45.611   552  1953 W InputManager-JNI: Input channel object 'ebb3e0a Splash Screen it.preziosina.presenze (client)' was disposed without first being removed with the input manager!
+12-25 10:46:46.080  1326  1690 W WM-Processor: Didn't find WorkSpec for id WorkGenerationalId(workSpecId=53ee9462-c9c0-4fec-a0d5-9ca8e2dbe307, generation=0)
+12-25 10:46:46.137  1326  1685 I WM-WorkerWrapper: Worker result SUCCESS for Work [ id=67f0a3a1-d9e1-438c-b222-e85f78626331, tags={ com.google.android.libraries.inputmethod.mdd.MDDTaskScheduler$Worker } ]
+12-25 10:46:46.145  1326  1694 I WM-WorkerWrapper: Worker result SUCCESS for Work [ id=800ddd5f-f85f-430a-a53b-0bab4adc0f0b, tags={ com.google.android.libraries.inputmethod.mdd.ForegroundDownloadTaskWorker } ]

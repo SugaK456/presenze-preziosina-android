@@ -1,0 +1,17 @@
+== A: installata dal link, prima volta con conferma
+tocca ^Salta: 939 222
+tocca ^Allow.$: 540 1312
+prima:  versionName=1.0.1 installerPackageName=null 
+tocca ^Aggiorna[|]: 540 1763
+tocca Allow from this source: 336 1046
+tocca ^Update: 
+tocca Open|Got it|OK: 
+dopo:  versionName=1.0.11 installerPackageName=it.preziosina.presenze 
+== B: già installata dall'app, schermo spento, da sola
+tocca ^Salta: 939 222
+prima:  versionName=1.0.1 installerPackageName=it.preziosina.presenze 
+tocca ^Profilo: 934 2248
+Fri Dec 25 10:46:23 UTC 2026
+job 1: Running job [FORCED]
+dopo:  versionName=1.0.11 installerPackageName=it.preziosina.presenze 
+3
