@@ -16,7 +16,7 @@ tocca(){ for z in 1 2 3 4; do cerca_ "$1"; [ -s /tmp/xy ] && break; sleep 2; don
  echo "tocca $1: $(cat /tmp/xy)" | tee -a schermate/log.txt; [ -s /tmp/xy ] && adb shell input tap $(cat /tmp/xy); }
 A=app/build/outputs/apk/release/app-release.apk; L="preziosina://collega?c=ABCDEFGHJKLMNPQRSTUVWXYZabcd&p=progetto-inesistente-xyz&k=chiavediprova123&s=205&n=Giulia&g=De%20Luca&f=2&t=dentro&a=1700000000000"
 v(){ echo "$1: $(adb shell dumpsys package $P | grep -E 'versionName|installerPackageName' | tr -s ' \n' ' ')" | tee -a schermate/log.txt; }
-adb logcat -c
+adb logcat -c; adb shell settings put global hide_error_dialogs 1; sleep 20
 echo "== A: installata dal link, prima volta con conferma" >> schermate/log.txt
 adb install $A; adb shell cmd locale set-app-locales $P --locales it-IT
 adb shell "am start -a android.intent.action.VIEW -d '$L'"; sleep 12; tocca '^Salta'; sleep 2; tocca '^Allow.$'; v prima; s A1
