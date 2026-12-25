@@ -20,7 +20,7 @@ adb logcat -c; adb shell settings put global hide_error_dialogs 1; sleep 20
 echo "== A: installata dal link, prima volta con conferma" >> schermate/log.txt
 adb install $A; adb shell cmd locale set-app-locales $P --locales it-IT
 adb shell "am start -a android.intent.action.VIEW -d '$L'"; sleep 12; tocca '^Salta'; sleep 2; tocca '^Allow.$'; v prima; s A1
-tocca '^Aggiorna$'; s A2-permesso 4; tocca 'Allow from this source|Presenze'; sleep 2; s A3; adb shell input keyevent BACK; s A4-conferma 14
+tocca '^Aggiorna[|]'; s A2-permesso 4; tocca 'Allow from this source'; sleep 2; s A3; adb shell input keyevent BACK; s A4-conferma 14
 tocca '^Update'; s A5 12; tocca 'Open|Got it|OK'; v dopo; adb shell am start -n $P/.MainActivity; s A6-riaperta 8
 echo "== B: già installata dall'app, schermo spento, da sola" >> schermate/log.txt
 adb uninstall $P; adb install $A; adb install -r -i $P $A; adb shell cmd locale set-app-locales $P --locales it-IT; adb shell appops set $P REQUEST_INSTALL_PACKAGES allow; adb shell pm grant $P android.permission.POST_NOTIFICATIONS
