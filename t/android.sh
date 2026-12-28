@@ -21,8 +21,10 @@ adb shell input keyevent HOME; sleep 1; Q=$(ora); push $Q; d "1 notifica: $(noti
 push $Q; d "3 stessa richiesta già risposta, notifica: [$(notif)]"
 adb shell cmd statusbar collapse; adb shell am kill $P; sleep 2; d "processo: [$(adb shell pidof $P)]"; Q=$(ora); push $Q; d "4 app chiusa, notifica: $(notif)"; push $Q; d "5 sollecito, notifica: $(notif)"
 adb shell am start -n $P/.MainActivity >/dev/null; sleep 5; foto 3-dentro-app; n=$(inv); P2 540 1760; d "6 risposta dall'app: $(($(inv)-n))"; sleep 1; foto 4-dopo
+for k in 1 2 3 4 5; do push $(ora); adb shell am start -n $P/.MainActivity >/dev/null; sleep 4; A=$(adb shell pidof $P); n=$(inv); P2 540 1760; sleep 3; d "giro $k: invii $(($(inv)-n)) processo $A -> $(adb shell pidof $P)"; done
 adb shell input keyevent HOME; sleep 1; ora > quando; adb shell am start -n $P/.MainActivity >/dev/null; sleep 6; foto 5-senza-push; n=$(inv); P2 540 2017; d "7 senza push, cambio stato: $(($(inv)-n)) $(tail -1 $S/server.txt)"; foto 6-uscito
 adb shell input keyevent HOME; sleep 1; push $(( $(ora) - 5400000 )); d "8 richiesta vecchia, notifica: [$(notif)]"
 adb shell am force-stop com.android.nulla; adb logcat -d | grep -E "FATAL|AndroidRuntime.*preziosina" | head | tee -a $L; adb logcat -d | grep -iE "Firebase|preziosina" | tail -40 > $S/logcat.txt
 
+adb logcat -d | gzip > $S/tutto.gz
 kill $SRV; exit 0
