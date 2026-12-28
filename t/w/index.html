@@ -385,6 +385,12 @@ button.fascia{cursor:pointer}.fascia.rossa{background:var(--r);color:#fff;font-w
 .tasti-r button{min-height:48px;border:2px solid #fff;border-radius:14px;background:#fff;color:var(--vs);font:700 16px Figtree,sans-serif;padding:0 16px;cursor:pointer}
 .tasti-r .vuoto-b{background:none;color:#fff}
 @media (min-width:700px){#dove{width:auto}}
+
+/* portineria */
+.corpo-sf .barra.due-v{grid-template-columns:1fr 1fr}
+.apri:disabled{cursor:default}
+.righe.una-c{grid-template-columns:1fr;margin-bottom:8px}
+.reg{margin:6px 0 12px;padding-left:20px;font-size:16px;line-height:1.5}
 </style>
 </head>
 <body>
@@ -404,10 +410,12 @@ let RESIDENZA = { nome: 'Residenza Universitaria Preziosina', indirizzo: '', pun
 // Pulsanti rapidi "Esco" / "Rientro": index.html?set=fuori | ?set=dentro
 // (widget Comandi su iPhone, scorciatoie dell'icona su Android)
 const qs = new URLSearchParams(location.search);
+if (qs.has('agg')) history.replaceState(null, '', location.pathname + location.hash);
 let pendingSet = ['fuori', 'dentro'].includes(qs.get('set')) ? qs.get('set') : null;
 const clearSetParam = () => { pendingSet = null; history.replaceState(null, '', location.pathname + location.hash); };
 
 const ORE_DA_VERIFICARE = 24;   // FUORI da più di N ore -> segnalato allo staff come "da verificare"
+const FS_REST = 'https://firestore.googleapis.com';
 const FIREBASE_VER = '10.12.2';
 const CSV_MODELLO = 'NOME;COGNOME;STANZA;PIANO;CONTATTO;EMAIL\nMario;Rossi;101;1;+39 333 1234567;mario.rossi@gmail.com\n';
 
@@ -521,7 +529,8 @@ function demoStore(){
     subscribeAll(cb){
       const f = d => { const P = puls(), b = {}; for (const p of Object.values(P)) if (!b[p.email] || p.aggiornato > b[p.email].aggiornato) b[p.email] = p;
         const out = {}; for (const [id, r] of Object.entries(d)) out[id] = unisci(r, b[id]); cb(out, false); };
-      listeners.add(f); f(all()); return () => listeners.delete(f); },
+      const g = d => f(ctx.portineria ? Object.fromEntries(Object.entries(d).map(([k, { telefono, ...r }]) => [k, r])) : d);
+      listeners.add(g); g(all()); return () => listeners.delete(g); },
     subscribeMine(cb){
       const f = d => { const me = d[localStorage.getItem(ME)]; if (!me) return cb(null);
         const lista = Object.entries(puls()).filter(([, p]) => p.email === localStorage.getItem(ME)).map(([id, p]) => ({ id, ...p }));
@@ -544,6 +553,10 @@ function demoStore(){
     async rimuovi(id){ const d = all(); delete d[id]; save(d); },
     async loginStaff(){ location.hash = '#staff'; }, async cambiaPassword(){},
     async cambiaEmail(vecchia, { id, ...rec }){ const d = all(), v = d[vecchia]; delete d[vecchia]; d[id] = { ...v, ...rec }; if (localStorage.getItem(ME) === vecchia) localStorage.setItem(ME, id); save(d); },
+    async numeri(){ await new Promise(r => setTimeout(r, 600)); const o = {}; for (const [k, r] of Object.entries(all())) o[k] = r.telefono || ''; return o; }, chiudiAppello(){},
+    async portinerie(){ return { account: JSON.parse(localStorage.getItem('preziosina_demo_port') || '[]'), registro: [{ nome: 'portineria', inizio: Date.now() - 864e5, fine: Date.now() - 864e5 + 9 * 6e4 }] }; },
+    async creaPortineria(mail){ const l = JSON.parse(localStorage.getItem('preziosina_demo_port') || '[]'); l.push({ id: mail, nome: mail.split('@')[0] }); localStorage.setItem('preziosina_demo_port', JSON.stringify(l)); },
+    async togliPortineria(id){ localStorage.setItem('preziosina_demo_port', JSON.stringify(JSON.parse(localStorage.getItem('preziosina_demo_port') || '[]').filter(x => x.id !== id))); },
     subscribeRichiesta(cb){ const f = () => cb(Number(localStorage.getItem('preziosina_demo_richiesta')) || 0); listeners.add(f); f(); return () => listeners.delete(f); },
     // nella versione di prova qualcuno risponde da solo dopo qualche secondo
     async chiediDove(ancora){ if (!ancora) localStorage.setItem('preziosina_demo_richiesta', Date.now()); emit(); const ids = Object.keys(all()).filter(id => id !== localStorage.getItem(ME));
@@ -563,7 +576,9 @@ async function firebaseStore(cfg){
   const fapp = initializeApp(cfg);
   const auth = A.getAuth(fapp);
   const db = F.initializeFirestore(fapp, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) });
-  let email = null, uid = null, conPassword = false;
+  let email = null, uid = null, conPassword = false, portineria = false;
+  let mioRid = null, RS = {};   // rid = codice casuale di una persona, uguale in pubblici, contatti, avvisi e pulsanti: lì l'email non compare
+  const D = (...p) => F.doc(db, ...p), dati = r => ({ nome: r.nome, cognome: r.cognome ?? '', camera: r.camera, piano: r.piano });
   const toObj = s => {
     const d = s.data({ serverTimestamps: 'estimate' });
     return { ...d, aggiornato: d.aggiornato?.toMillis ? d.aggiornato.toMillis() : null, _pending: s.metadata.hasPendingWrites };
@@ -571,7 +586,7 @@ async function firebaseStore(cfg){
   const ruoloKey = () => 'preziosina_ruolo_' + email;
   async function leggiRuolo(){
     if (conPassword) {                       // account con password: è staff solo se la console ha creato staff/{UID}
-      const s = await F.getDocFromServer(F.doc(db, 'staff', uid)), ruolo = { role: s.exists() ? 'staff' : 'nessuno', isResident: false };
+      const s = await F.getDocFromServer(F.doc(db, 'staff', uid)), r = s.exists() ? s.data().ruolo : 'no', ruolo = { role: r === undefined || r === 'portineria' ? 'staff' : 'nessuno', isResident: false, portineria: r === 'portineria' }; portineria = ruolo.portineria;
       localStorage.setItem(ruoloKey(), JSON.stringify(ruolo)); return ruolo;
     }
     const [s, r] = await Promise.all([F.getDoc(F.doc(db, 'staff', email)), F.getDoc(F.doc(db, 'residenti', email))]);
@@ -579,13 +594,35 @@ async function firebaseStore(cfg){
     localStorage.setItem(ruoloKey(), JSON.stringify(ruolo));
     return ruolo;
   }
-  // pulsanti/{codice}: il più recente per ogni email
-  const migliori = P => { const b = {}; for (const p of Object.values(P)) if (p.email && (!b[p.email] || (p.aggiornato || 0) > (b[p.email].aggiornato || 0))) b[p.email] = p; return b; };
-  async function pulisciPulsanti(mail){
-    await F.deleteDoc(F.doc(db, 'avvisi', mail)).catch(() => {});
-    const qs = await F.getDocs(F.query(F.collection(db, 'pulsanti'), F.where('email', '==', mail)));
+  // pulsanti/{codice}: il più recente per ogni persona (quelli vecchi hanno ancora l'email)
+  const migliori = P => { const b = {}; for (const p of Object.values(P)) { const k = p.rid || p.email; if (k && (!b[k] || (p.aggiornato || 0) > (b[k].aggiornato || 0))) b[k] = p; } return b; };
+  async function pulisciPulsanti(rid){
+    const qs = await F.getDocs(F.query(F.collection(db, 'pulsanti'), F.where('rid', '==', rid)));
     await Promise.all(qs.docs.map(d => F.deleteDoc(d.ref)));
   }
+  /* Tiene allineate le tre parti. La prima volta divide i dati già presenti; poi corregge solo le differenze.
+     Gira quando la direzione apre l'area staff. L'elenco si legge per ultimo: chi è appena stato aggiunto non risulta di troppo. */
+  async function allinea(){
+    const leggi = async n => { const o = {}; (await F.getDocsFromServer(F.collection(db, n))).forEach(d => o[d.id] = d.data()); return o; };
+    const [PU, CO, AV, PL] = await Promise.all(['pubblici', 'contatti', 'avvisi', 'pulsanti'].map(leggi)), R = await leggi('residenti'), validi = new Set(), ridDi = {}, fare = [];
+    const ms = t => t?.toMillis?.() ?? 0, uguali = (r, p) => p && ['nome', 'camera', 'piano'].every(k => r[k] === p[k]) && (r.cognome ?? '') === p.cognome && ms(p.aggiornato) >= ms(r.aggiornato);
+    for (const [mail, r] of Object.entries(R)) {
+      const rid = ridDi[mail] = r.rid || codiceCasuale(); validi.add(rid);
+      if (r.rid && uguali(r, PU[rid]) && CO[rid]?.telefono === (r.telefono ?? '')) continue;
+      fare.push(() => F.runTransaction(db, async t => {
+        const [a, p] = [await t.get(D('residenti', mail)), await t.get(D('pubblici', rid))]; if (!a.exists()) return;
+        const x = a.data(), v = p.exists() ? p.data() : null; if (x.rid && x.rid !== rid) return;   // un altro dispositivo ci ha già pensato
+        const piu = v && ms(v.aggiornato) >= ms(x.aggiornato) ? v : x;
+        if (!x.rid) t.update(D('residenti', mail), { rid });
+        t.set(D('pubblici', rid), { ...dati(x), stato: piu.stato, aggiornato: piu.aggiornato }); t.set(D('contatti', rid), { telefono: x.telefono ?? '' });
+      }));
+    }
+    for (const id of new Set([...Object.keys(PU), ...Object.keys(CO), ...Object.keys(AV)])) if (!validi.has(id)) fare.push(() => Promise.all([PU[id] && F.deleteDoc(D('pubblici', id)), CO[id] && F.deleteDoc(D('contatti', id)), AV[id] && F.deleteDoc(D('avvisi', id))]));
+    for (const [c, p] of Object.entries(PL)) if (p.email) fare.push(() => ridDi[p.email] ? F.updateDoc(D('pulsanti', c), { rid: ridDi[p.email], email: F.deleteField() }) : F.deleteDoc(D('pulsanti', c)));
+    for (let k = 0; k < fare.length; k += 10) await Promise.all(fare.slice(k, k + 10).map(f => f().catch(e => console.warn('allinea:', e.message))));
+    return fare.length;
+  }
+  let allineato = false;
   return {
     demo: false,
     projectId: cfg.projectId,
@@ -599,19 +636,18 @@ async function firebaseStore(cfg){
           conPassword = u.providerData.length > 0 && u.providerData.every(p => p.providerId === 'password');
           const chi = { user: u, email, uid, password: conPassword };
           const cache = localStorage.getItem(ruoloKey());
-          if (cache) return resolve({ ...chi, ...JSON.parse(cache) });   // avvio immediato con l'ultimo ruolo noto
+          if (cache) { portineria = !!JSON.parse(cache).portineria; return resolve({ ...chi, ...JSON.parse(cache) }); }   // avvio immediato con l'ultimo ruolo noto
           let ruolo;
           try { ruolo = await leggiRuolo(); } catch { ruolo = conPassword ? { role: 'staff', isResident: false } : { role: 'residente', isResident: true }; }   // senza permessi le regole bloccano comunque i dati
           resolve({ ...chi, ...ruolo });
         });
       });
     },
-    // l'email è il nome del documento: si crea quello nuovo e si toglie il vecchio insieme, tenendo stato e ora
+    // l'email è il nome del documento: si crea quello nuovo e si toglie il vecchio insieme. Il rid resta, quindi widget e app continuano a funzionare
     async cambiaEmail(vecchia, { id, ...rec }, prima){
-      const nuovo = F.doc(db, 'residenti', id), b = F.writeBatch(db);
-      b.set(nuovo, { ...rec, stato: prima.stato, aggiornato: F.serverTimestamp() }); b.delete(F.doc(db, 'residenti', vecchia)); await b.commit();
+      const nuovo = D('residenti', id), rid = RS[vecchia]?.rid, b = F.writeBatch(db); if (!rid) throw new Error('elenco in aggiornamento, riprova tra qualche secondo.');
+      b.set(nuovo, { ...rec, rid, stato: prima.stato, aggiornato: F.serverTimestamp() }); b.delete(D('residenti', vecchia)); b.update(D('pubblici', rid), dati(rec)); b.set(D('contatti', rid), { telefono: rec.telefono ?? '' }); await b.commit();
       if (prima.aggiornato) await F.updateDoc(nuovo, { aggiornato: F.Timestamp.fromMillis(prima.aggiornato) }).catch(() => {});
-      await pulisciPulsanti(vecchia).catch(() => {});
     },
     subscribeRichiesta(cb){ return F.onSnapshot(F.doc(db, 'richieste', 'ultima'), s => cb(s.exists() ? s.data({ serverTimestamps: 'estimate' }).quando?.toMillis() : 0), e => console.warn('richieste:', e.message)); },
     // transazione: o parte adesso o fallisce, non resta in coda per dopo. Poi lo script di Google manda le notifiche.
@@ -626,9 +662,10 @@ async function firebaseStore(cfg){
     pushAttivo: !!NOTIFICHE.invio,
     // iPhone con il sito aggiunto alla Home: permesso, poi il codice del telefono in avvisi/{email}
     async attivaPush(){
+      mioRid ||= (await F.getDoc(D('residenti', email))).data()?.rid; if (!mioRid) throw new Error('riprova più tardi.');
       if (Notification.permission !== 'granted' && await Notification.requestPermission() !== 'granted') return false;
       const M = await import(B + 'firebase-messaging.js'), token = await M.getToken(M.getMessaging(fapp), { serviceWorkerRegistration: await navigator.serviceWorker.ready });
-      await F.setDoc(F.doc(db, 'avvisi', email), { token, aggiornato: F.serverTimestamp() }); return true;
+      await F.setDoc(F.doc(db, 'avvisi', mioRid), { token, aggiornato: F.serverTimestamp() }); return true;
     },
     // controllo del ruolo in background (es. appena aggiunto allo staff)
     async aggiornaRuolo(){ try { return await leggiRuolo(); } catch { return null; } },
@@ -640,66 +677,98 @@ async function firebaseStore(cfg){
     },
     async loginStaff(mail, pw){ await A.signInWithEmailAndPassword(auth, mail, pw); location.hash = '#staff'; location.reload(); },
     async cambiaPassword(vecchia, nuova){ const u = auth.currentUser; await A.reauthenticateWithCredential(u, A.EmailAuthProvider.credential(u.email, vecchia)); await A.updatePassword(u, nuova); },
-    async logout(){ localStorage.removeItem(ruoloKey()); if (IPHONE && !conPassword) await Promise.race([F.deleteDoc(F.doc(db, 'avvisi', email)).catch(() => {}), new Promise(r => setTimeout(r, 2000))]); await A.signOut(auth); location.reload(); },
+    async logout(){ localStorage.removeItem(ruoloKey()); if (IPHONE && mioRid) await Promise.race([F.deleteDoc(F.doc(db, 'avvisi', mioRid)).catch(() => {}), new Promise(r => setTimeout(r, 2000))]); await A.signOut(auth); location.reload(); },
     myId: () => email,
     subscribeMine(cb){
-      let me, P = {}, pronto = false;
+      let me, P = {}, pronto = false, u2 = null, chiave = '';
       const emit = () => {
         if (!pronto) return;
         if (!me) return cb(null);
-        cb(unisci(me, migliori(P)[email]), undefined, Object.entries(P).map(([id, p]) => ({ id, ...p })));
+        const l = Object.entries(P).map(([id, p]) => ({ id, ...p }));
+        cb(unisci(me, l.slice().sort((a, b) => (b.aggiornato || 0) - (a.aggiornato || 0))[0]), undefined, l);
       };
-      const u1 = F.onSnapshot(F.doc(db, 'residenti', email), { includeMetadataChanges: true }, s => {
+      const u1 = F.onSnapshot(D('residenti', email), { includeMetadataChanges: true }, s => {
         if (!s.exists() && s.metadata.fromCache && navigator.onLine) return; // aspetta il server prima di dire "non sei in elenco"
-        me = s.exists() ? toObj(s) : null; pronto = true; emit();
+        me = s.exists() ? toObj(s) : null; mioRid = me?.rid || null; pronto = true;
+        const k = me ? mioRid || email : ''; if (k !== chiave) { chiave = k; u2?.(); P = {};
+          u2 = k ? F.onSnapshot(F.query(F.collection(db, 'pulsanti'), F.where(mioRid ? 'rid' : 'email', '==', k)), qs => { P = {}; qs.forEach(x => P[x.id] = toObj(x)); emit(); }, e => console.warn('pulsanti:', e.message)) : null; }
+        emit();
       }, e => cb(null, e));
-      const u2 = F.onSnapshot(F.query(F.collection(db, 'pulsanti'), F.where('email', '==', email)), qs => {
-        P = {}; qs.forEach(s => P[s.id] = toObj(s)); emit();
-      }, e => console.warn('pulsanti:', e.message));
-      return () => { u1(); u2(); };
+      return () => { u1(); u2?.(); };
     },
     subscribeAll(cb){
       let R = {}, P = {}, cache = false, arrivato = false;   // mai mostrare numeri prima che arrivi l'elenco
-      const emit = () => { if (!arrivato) return; const b = migliori(P), d = {}; for (const [id, r] of Object.entries(R)) d[id] = unisci(r, b[id]); cb(d, cache); };
-      const u1 = F.onSnapshot(F.collection(db, 'residenti'), { includeMetadataChanges: true }, qs => {
-        R = {}; qs.forEach(s => R[s.id] = toObj(s)); cache = qs.metadata.fromCache; arrivato = true; emit();
+      const emit = () => { if (!arrivato) return; const b = migliori(P), d = {}; for (const [id, r] of Object.entries(R)) d[id] = unisci(unisci(r, b[r.rid]), b[id]); cb(d, cache); };
+      const u1 = F.onSnapshot(F.collection(db, portineria ? 'pubblici' : 'residenti'), { includeMetadataChanges: true }, qs => {
+        R = {}; qs.forEach(s => R[s.id] = toObj(s)); cache = qs.metadata.fromCache; arrivato = true; if (!portineria) RS = R; emit();
+        if (!portineria && !cache && !allineato) { allineato = true; allinea().catch(e => { allineato = false; console.warn('allinea:', e.message); }); }
       }, err => { console.error(err); arrivato = false; cb({}, false, err); });
       const u2 = F.onSnapshot(F.collection(db, 'pulsanti'), qs => { P = {}; qs.forEach(s => P[s.id] = toObj(s)); emit(); },
         e => console.warn('pulsanti:', e.message));
       return () => { u1(); u2(); };
     },
     // niente "await": con la cache offline il cambio è subito visibile e parte appena c'è rete
-    setStato(id, stato){ F.updateDoc(F.doc(db, 'residenti', id), { stato, aggiornato: F.serverTimestamp() }).catch(e => { console.error(e); alert('Errore: ' + e.message); }); },
+    setStato(id, stato){
+      const b = F.writeBatch(db), q = { stato, aggiornato: F.serverTimestamp() };
+      b.update(D('residenti', id), q); if (mioRid) b.update(D('pubblici', mioRid), q);
+      b.commit().catch(e => { console.error(e); avvisa(T('Stato non salvato. Chiudi e riapri l\'app, poi riprova. ', 'Status not saved. Close and reopen the app, then try again. ') + e.message); });
+    },
     async creaPulsante(stato, vecchi){
-      await Promise.all((vecchi || []).map(p => F.deleteDoc(F.doc(db, 'pulsanti', p.id)).catch(() => {})));
+      if (!mioRid) throw new Error(T('Riprova più tardi: la residenza sta aggiornando l\'elenco.', 'Try again later: the residence is updating the list.'));
+      await Promise.all((vecchi || []).map(p => F.deleteDoc(D('pulsanti', p.id)).catch(() => {})));
       const codice = codiceCasuale();
-      await F.setDoc(F.doc(db, 'pulsanti', codice), { email, stato, aggiornato: F.serverTimestamp() });
+      await F.setDoc(D('pulsanti', codice), { rid: mioRid, stato, aggiornato: F.serverTimestamp() });
       return codice;
     },
-    async eliminaPulsante(id){ await F.deleteDoc(F.doc(db, 'pulsanti', id)); },
+    async eliminaPulsante(id){ await F.deleteDoc(D('pulsanti', id)); },
     async provaPulsante(codice, stato){
       const r = richiestaPulsante(codice, stato);
       const res = await fetch(r.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: r.body });
       if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + (await res.text()).slice(0, 200));
     },
     async importa(elenco, rimuoviMancanti, esistenti){
-      const ops = [], rimossi = [];
-      const nuovi = new Set(elenco.map(r => r.id));
+      const ops = [], rimossi = [], nuovi = new Set(elenco.map(r => r.id));
       for (const { id, ...rec } of elenco){
-        const ref = F.doc(db, 'residenti', id);
-        ops.push(esistenti.has(id)
-          ? b => b.set(ref, rec, { merge: true })                                            // aggiorna i dati, NON tocca lo stato
-          : b => b.set(ref, { ...rec, stato: 'dentro', aggiornato: F.serverTimestamp() }));    // nuovo residente: parte DENTRO
+        const vecchio = esistenti.has(id), rid = vecchio ? RS[id]?.rid : codiceCasuale(), n = { stato: 'dentro', aggiornato: F.serverTimestamp() };   // nuovo residente: parte DENTRO
+        ops.push(b => {
+          vecchio ? b.set(D('residenti', id), rec, { merge: true }) : b.set(D('residenti', id), { ...rec, rid, ...n });   // chi c'è già: aggiorna i dati, NON tocca lo stato
+          if (!rid) return;                                                                      // ci pensa allinea()
+          vecchio ? b.update(D('pubblici', rid), dati(rec)) : b.set(D('pubblici', rid), { ...dati(rec), ...n });
+          b.set(D('contatti', rid), { telefono: rec.telefono ?? '' });
+        });
       }
-      if (rimuoviMancanti) for (const id of esistenti) if (!nuovi.has(id)) { rimossi.push(id); ops.push(b => b.delete(F.doc(db, 'residenti', id))); }
-      for (let i = 0; i < ops.length; i += 400){
-        const b = F.writeBatch(db);
-        ops.slice(i, i + 400).forEach(f => f(b));
-        await b.commit();
-      }
-      for (const id of rimossi) await pulisciPulsanti(id).catch(() => {});
+      if (rimuoviMancanti) for (const id of esistenti) if (!nuovi.has(id)) rimossi.push(id);
+      for (let i = 0; i < ops.length; i += 120){ const b = F.writeBatch(db); ops.slice(i, i + 120).forEach(f => f(b)); await b.commit(); }
+      for (const id of rimossi) await this.rimuovi(id);
     },
-    async rimuovi(id){ await F.deleteDoc(F.doc(db, 'residenti', id)); await pulisciPulsanti(id).catch(() => {}); }
+    async rimuovi(id){
+      const rid = RS[id]?.rid, b = F.writeBatch(db); b.delete(D('residenti', id)); if (rid) for (const n of ['pubblici', 'contatti', 'avvisi']) b.delete(D(n, rid));
+      await b.commit(); if (rid) await pulisciPulsanti(rid).catch(() => {});
+    },
+
+    /* ---------- portineria: i numeri si aprono solo con un appello, che resta nel registro ---------- */
+    async numeri(){
+      const base = `${FS_REST}/v1/projects/${cfg.projectId}/databases/(default)/documents/`, h = { Authorization: 'Bearer ' + await auth.currentUser.getIdToken() }, out = {}; let pag = '';
+      const leggi = async () => { do {     // letti direttamente, così non restano salvati sul dispositivo
+        const r = await fetch(`${base}contatti?pageSize=300${pag && '&pageToken=' + encodeURIComponent(pag)}`, { headers: h, cache: 'no-store' });
+        if (!r.ok) return r.status; const j = await r.json(); (j.documents || []).forEach(d => out[d.name.split('/').pop()] = d.fields.telefono?.stringValue || ''); pag = j.nextPageToken || ''; } while (pag); return 200; };
+      let st = await leggi();
+      if (st === 403) { const reg = F.doc(F.collection(db, 'registro'));
+        await F.runTransaction(db, async t => { t.set(reg, { uid, nome: email.split('@')[0], inizio: F.serverTimestamp() }); t.set(D('appelli', uid), { registro: reg.id, inizio: F.serverTimestamp() }); });
+        memoria.set('preziosina_registro', reg.id); st = await leggi(); }
+      if (st !== 200) throw new Error('HTTP ' + st); return out;
+    },
+    chiudiAppello(){ const r = memoria.get('preziosina_registro'), b = F.writeBatch(db); if (r) b.update(D('registro', r), { fine: F.serverTimestamp() }); b.delete(D('appelli', uid)); b.commit().catch(e => console.warn('fine appello:', e.message)); memoria.set('preziosina_registro', ''); },
+    async portinerie(){
+      const [a, r] = await Promise.all([F.getDocsFromServer(F.query(F.collection(db, 'staff'), F.where('ruolo', '==', 'portineria'))), F.getDocsFromServer(F.query(F.collection(db, 'registro'), F.orderBy('inizio', 'desc'), F.limit(10)))]);
+      return { account: a.docs.map(d => ({ id: d.id, nome: d.data().nome })), registro: r.docs.map(d => ({ nome: d.data().nome, inizio: d.data().inizio?.toMillis(), fine: d.data().fine?.toMillis() })) };
+    },
+    async creaPortineria(mail, pw){          // con una seconda connessione, per non uscire dall'account della direzione
+      const a2 = initializeApp(cfg, 'nuovo' + Date.now()), au = A.getAuth(a2);
+      try { const { user } = await A.createUserWithEmailAndPassword(au, mail, pw); await F.setDoc(D('staff', user.uid), { ruolo: 'portineria', nome: mail.split('@')[0], creato: F.serverTimestamp() }); }
+      finally { await A.signOut(au).catch(() => {}); }
+    },
+    async togliPortineria(id){ await F.deleteDoc(D('staff', id)); }
   };
 }
 
@@ -713,6 +782,7 @@ const clean = () => { cleanup.forEach(f => { try { f(); } catch {} }); cleanup =
 function route(){
   clean();
   if (store.demo && location.hash === '#accesso') return viewAccessoStaff();
+  if (store.demo) { ctx.portineria = location.hash === '#portineria'; if (ctx.portineria && !pendingSet) return viewStaff(); }
   if (store.demo) return (location.hash === '#staff' && !pendingSet) ? viewStaff() : viewResidente();
   if (!ctx.user) return location.hash === '#staff' ? viewAccessoStaff() : viewLogin();                      // dopo il login la pagina si ricarica e ?set= resta
   if (ctx.role === 'nessuno') return viewNonAbilitato();
@@ -1204,11 +1274,19 @@ function viewStaff(){
   let richiesta = 0, mando = false, esitoInvio = '', nascosta = Number(memoria.get('preziosina_richiesta_chiusa')) || 0;
   let filtro = '', q = '', scheda = 'trovare', appello = loadAppello(), timerAnn, schermo = null, importo = null;
   if (appello) { vistaStaff = 'appello'; appello.nonRisponde ||= {}; }
-  let vista = vistaStaff || 'adesso';
-  const voci = [['adesso', 'Adesso', ICO.stato], ['appello', 'Appello', ICO.appello], ['elenco', 'Elenco', ICO.elenco]];
+  // Portineria: niente email né elenco da modificare. I telefoni arrivano dal database solo mentre c'è un appello.
+  const P = !!ctx.portineria; let numeri = null, timerNum = 0, chiedoNumeri = false;
+  const telDi = r => P ? numeri?.[r.id] || '' : data[r.id]?.telefono || r.telefono || '';
+  async function prendiNumeri(){
+    clearTimeout(timerNum); if (!P || !appello || numeri || chiedoNumeri) return; chiedoNumeri = true;
+    try { const n = await store.numeri(); if (appello) numeri = n; } catch (e) { console.warn('numeri:', e.message); timerNum = setTimeout(prendiNumeri, 8000); }
+    chiedoNumeri = false; if (vista === 'appello' && appello) vistaAppello();
+  }
+  let vista = vistaStaff || 'adesso'; if (P && vista === 'elenco') vista = 'adesso';
+  const voci = [['adesso', 'Adesso', ICO.stato], ['appello', 'Appello', ICO.appello], ['elenco', 'Elenco', ICO.elenco]].filter(v => !P || v[0] !== 'elenco');
   const altra = store.demo ? '<a class="tondo" href="#">Vista studente</a>' : ctx.isResident ? '<a class="tondo" href="#io">Il mio stato</a>' : '';
   app.innerHTML = `<div class="st sf">${store.demo ? '<div class="demo">Versione di prova con dati inventati</div>' : ''}<div class="corpo-sf">
-    <nav class="barra" aria-label="Sezioni">${voci.map(([k, t, i]) => `<button data-v="${k}"><i>${ico(i)}</i>${t}</button>`).join('')}</nav>
+    <nav class="barra${P ? ' due-v' : ''}" aria-label="Sezioni">${voci.map(([k, t, i]) => `<button data-v="${k}"><i>${ico(i)}</i>${t}</button>`).join('')}</nav>
     ${voci.map(([k]) => `<main class="vista scorre" id="s-${k}"></main>`).join('')}</div></div>`;
   const st = $('.st'), E = Object.fromEntries(voci.map(([k]) => [k, $('#s-' + k)]));
   const tutti = () => Object.entries(data).map(([id, r]) => ({ id, ...r })).sort(ordina);
@@ -1257,7 +1335,8 @@ function viewStaff(){
     const el = E.adesso;
     if (!el.innerHTML) {
       el.innerHTML = `<div class="capo scuro"><div class="capo-r"><h1>Chi c'è adesso</h1>${altra}</div><div class="due-n"><button data-f="dentro"></button><button data-f="fuori"></button></div></div>
-        <div class="largo"><div class="chiama"></div><div class="avvisi"></div><div class="strumenti">${cercaHTML('Cerca nome o stanza')}<button class="bt chiaro stretto" id="stampa" aria-label="Stampa">${ico(ICO.stampa, 22)}<span>Stampa</span></button></div><div class="lista"></div></div>`;
+        <div class="largo"><div class="chiama"></div><div class="avvisi"></div><div class="strumenti">${cercaHTML('Cerca nome o stanza')}<button class="bt chiaro stretto" id="stampa" aria-label="Stampa">${ico(ICO.stampa, 22)}<span>Stampa</span></button></div><div class="lista"></div>${P ? '<p class="nota" style="margin-top:26px">Accesso portineria: i numeri di telefono compaiono solo durante l\'appello.</p><button class="bt quieto" id="esci-p">Disconnetti questo account</button>' : ''}</div>`;
+      el.querySelector('#esci-p')?.addEventListener('click', async () => { if (await chiedi('Su questo dispositivo non vedrai più l\'elenco finché non accedi di nuovo. Disconnetto?', 'Disconnetti')) store.demo ? location.hash = '' : store.logout(); });
       el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filtro = filtro === b.dataset.f ? '' : b.dataset.f; adesso(); });
       attivaCerca(el, adesso); el.querySelector('#stampa').onclick = () => print();
     }
@@ -1270,12 +1349,12 @@ function viewStaff(){
     el.querySelector('#chiudi-ri')?.addEventListener('click', () => { nascosta = richiesta; memoria.set('preziosina_richiesta_chiusa', richiesta); esitoInvio = ''; filtro = ''; adesso(); });
     el.querySelector('.avvisi').innerHTML = avvisoRete()
       + (appello ? '<button class="fascia rossa" id="torna">Appello in corso. Tocca per continuare.</button>' : '')
-      + (ver.length && !aperta() ? `<div class="fascia"><b>${ver.length === 1 ? '1 persona risulta fuori da più di 24 ore' : `${ver.length} persone risultano fuori da più di 24 ore`}</b><span>Guarda se è nel registro assenze. Se non c'è, chiamala: forse ha dimenticato di segnare il rientro.</span><button id="ver">${filtro === 'verifica' ? 'Mostra tutti' : 'Vedi chi è'}</button></div>` : '');
+      + (ver.length && !aperta() ? `<div class="fascia"><b>${ver.length === 1 ? '1 persona risulta fuori da più di 24 ore' : `${ver.length} persone risultano fuori da più di 24 ore`}</b><span>Guarda se è nel registro assenze. Se non c'è, ${P ? 'avvisa la direttrice' : 'chiamala'}: forse ha dimenticato di segnare il rientro.</span><button id="ver">${filtro === 'verifica' ? 'Mostra tutti' : 'Vedi chi è'}</button></div>` : '');
     el.querySelector('#torna')?.addEventListener('click', () => mostra('appello'));
     el.querySelector('#ver')?.addEventListener('click', () => { filtro = filtro === 'verifica' ? '' : 'verifica'; adesso(); });
     const vis = L.filter(r => trova(r) && (!filtro || (filtro === 'verifica' ? daVerificare(r) : filtro === 'senza' ? !risposto(r) : (r.stato === 'fuori' ? 'fuori' : 'dentro') === filtro)));
     el.querySelector('.lista').innerHTML = (vis.length
-      ? perPiano(vis, r => `<li><button class="apri" data-m="${esc(r.id)}" aria-label="${esc(nomeCompleto(r))}, stanza ${esc(r.camera)}: vedi e modifica i dati"><span class="cam">${esc(r.camera)}</span><span class="chi-r"><b>${esc(nomeCompleto(r))}</b><small class="${aperta() && !risposto(r) ? 'segno' : ''}">${quandoR(r)}</small></span></button>${r.telefono ? `<a class="tel-b" href="${telHref(r.telefono)}" aria-label="Chiama ${esc(nomeCompleto(r))}">${ico(ICO.tel, 21)}</a>` : ''}<span class="etic ${r.stato === 'fuori' ? 'fuori' : 'dentro'}">${r.stato === 'fuori' ? 'Fuori' : 'Dentro'}</span></li>`)
+      ? perPiano(vis, r => `<li><button class="apri" ${P ? 'disabled' : `data-m="${esc(r.id)}" aria-label="${esc(nomeCompleto(r))}, stanza ${esc(r.camera)}: vedi e modifica i dati"`}><span class="cam">${esc(r.camera)}</span><span class="chi-r"><b>${esc(nomeCompleto(r))}</b><small class="${aperta() && !risposto(r) ? 'segno' : ''}">${quandoR(r)}</small></span></button>${r.telefono ? `<a class="tel-b" href="${telHref(r.telefono)}" aria-label="Chiama ${esc(nomeCompleto(r))}">${ico(ICO.tel, 21)}</a>` : ''}<span class="etic ${r.stato === 'fuori' ? 'fuori' : 'dentro'}">${r.stato === 'fuori' ? 'Fuori' : 'Dentro'}</span></li>`)
       : `<p class="vuoto">${!caricato ? 'Carico l\'elenco…' : L.length ? 'Nessuno con questo nome o stanza.' : cache ? 'Nessun dato salvato qui. Collegati a internet.' : 'L\'elenco è vuoto. Caricalo dalla sezione Elenco.'}</p>`);
     el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => scheda1(b.dataset.m));
   }
@@ -1296,7 +1375,7 @@ function viewStaff(){
       el.querySelector('#fine').onclick = async () => {
         const g = gruppiAppello(appello, data), m = g.trovare.length, c = g.chiamare.length;
         const t = m || c ? `Restano ${[m && piu(m, 'persona da trovare', 'persone da trovare'), c && piu(c, 'persona da telefonare', 'persone da telefonare')].filter(Boolean).join(' e ')}. Termino lo stesso? I risultati si cancellano da questo dispositivo.` : 'Tutti a posto. Termino l\'appello? I risultati si cancellano da questo dispositivo.';
-        if (await chiedi(t, 'Termina l\'appello', 'Continua l\'appello')) { appello = null; saveAppello(null); scheda = 'trovare'; q = ''; $('.rapporto')?.remove(); mostra('appello'); }
+        if (await chiedi(t, 'Termina l\'appello', 'Continua l\'appello')) { appello = null; saveAppello(null); if (P) { numeri = null; clearTimeout(timerNum); store.chiudiAppello(); } scheda = 'trovare'; q = ''; $('.rapporto')?.remove(); mostra('appello'); }
       };
     }
     const g = gruppiAppello(appello, data), tot = g.trovare.length + g.chiamare.length + g.posto.length, mancano = tot - g.posto.length;
@@ -1307,11 +1386,12 @@ function viewStaff(){
     const F = [['trovare', 'Da trovare'], ['chiamare', 'Da telefonare'], ['posto', 'A posto']];
     el.querySelector('.fasi').innerHTML = F.map(([k, t]) => `<button role="tab" data-k="${k}" aria-selected="${k === scheda}"><b>${g[k].length}</b>${t}</button>`).join('');
     el.querySelectorAll('.fasi button').forEach(b => b.onclick = () => { scheda = b.dataset.k; q = ''; el.querySelector('.cerca input').value = ''; vistaAppello(); el.scrollTop = 0; });
-    el.querySelector('.avvisi').innerHTML = avvisoRete();
+    if (P && !numeri) prendiNumeri();
+    el.querySelector('.avvisi').innerHTML = avvisoRete() + (P && !numeri ? '<p class="fascia">Sto prendendo i numeri di telefono: serve internet. Intanto segna chi è qui.</p>' : '');
     el.querySelector('.domanda').innerHTML = { trovare: ['Chi è qui con te?', 'Leggi i nomi ad alta voce. Se uno non c\'è, prova a telefonargli.'], chiamare: ['Sono davvero fuori?', 'Telefona e segna la risposta.'], posto: ['Già controllati', 'Se hai sbagliato, tocca Correggi.'] }[scheda].reduce((a, b) => `<h2>${a}</h2><p>${b}</p>`);
     el.querySelector('.cerca').hidden = g[scheda].length < 6 && !q;
     const vis = g[scheda].filter(r => trova(r));
-    const bott = r => scheda === 'trovare' ? `<span class="coppia-r"><button class="fai chiaro" data-apri="${esc(r.id)}">Non c'è</button><button class="fai verde" data-qui="${esc(r.id)}">È qui</button></span>` : scheda === 'chiamare' ? `<button class="fai" data-apri="${esc(r.id)}">${r.telefono ? 'Telefona' : 'Segna'}</button>` : `<button class="fai chiaro" data-corr="${esc(r.id)}">Correggi</button>`;
+    const bott = r => scheda === 'trovare' ? `<span class="coppia-r"><button class="fai chiaro" data-apri="${esc(r.id)}">Non c'è</button><button class="fai verde" data-qui="${esc(r.id)}">È qui</button></span>` : scheda === 'chiamare' ? `<button class="fai" data-apri="${esc(r.id)}">${telDi(r) ? 'Telefona' : 'Segna'}</button>` : `<button class="fai chiaro" data-corr="${esc(r.id)}">Correggi</button>`;
     const poi = scheda === 'trovare' && g.chiamare.length ? `<button class="bt" data-vai="chiamare">Passa a chi è da telefonare (${g.chiamare.length})</button>` : scheda === 'chiamare' && g.trovare.length ? `<button class="bt" data-vai="trovare">Torna a chi è da trovare (${g.trovare.length})</button>` : '';
     el.querySelector('.lista').innerHTML = vis.length ? perPiano(vis, r => `<li><button class="apri" data-apri="${esc(r.id)}" aria-label="${esc(nomeCompleto(r))}, stanza ${esc(r.camera)}: altre risposte"><span class="cam">${esc(r.camera)}</span><span class="chi-r"><b>${esc(nomeCompleto(r))}</b>${r.segno || r.esito ? `<small class="${r.segno ? 'segno' : ''}">${[r.esito, r.segno].filter(Boolean).map(esc).join('. ')}</small>` : ''}</span></button>${bott(r)}</li>`)
       : q ? '<p class="vuoto">Nessuno con questo nome o stanza in questo gruppo.</p>' : `<div class="fatto">${scheda === 'posto' ? '<p>Ancora nessuno.</p>' : `<p>${scheda === 'trovare' ? 'Nessuno da trovare.' : 'Nessuno da telefonare.'}</p>${poi}`}</div>`;
@@ -1335,9 +1415,9 @@ function viewStaff(){
 
   /* una persona: chiamala, poi segna la risposta */
   function foglio(id){
-    const r = appello.attesi[id], tel = data[id]?.telefono || r.telefono, d = document.createElement('dialog'); d.className = 'fin persona';
+    const r = appello.attesi[id], tel = telDi({ id, ...r }), d = document.createElement('dialog'); d.className = 'fin persona';
     d.innerHTML = `<button class="chiudi" aria-label="Chiudi">${ico(ICO.x)}</button><h2>${esc(nomeCompleto(r))}</h2><p>Stanza ${esc(r.camera)}, ${pianoTesto(esc(r.piano))}. All'inizio risultava ${r.stato === 'fuori' ? 'fuori' : 'dentro'}.</p>
-      ${tel ? `<a class="bt" href="${telHref(tel)}">${ico(ICO.tel, 22)}Telefona a ${esc(tel)}</a>` : '<p class="fascia">Non c\'è un numero di telefono. Chiedi a chi la conosce.</p>'}
+      ${tel ? `<a class="bt" href="${telHref(tel)}">${ico(ICO.tel, 22)}Telefona a ${esc(tel)}</a>` : `<p class="fascia">${P && !numeri ? 'Il numero non è ancora arrivato: serve internet.' : 'Non c\'è un numero di telefono. Chiedi a chi la conosce.'}</p>`}
       <h3>Cosa hai saputo?</h3><div><button data-r="qui">È qui con noi</button><button data-r="fuori">È fuori, è confermato</button><button data-r="no">Non risponde</button></div>`;
     d.querySelector('.chiudi').onclick = () => d.close(); d.onclose = () => d.remove(); d.onclick = e => { if (e.target === d) d.close(); };
     d.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { d.close(); segna(id, b.dataset.r); });
@@ -1351,9 +1431,9 @@ function viewStaff(){
         <li><div><b>Telefona a chi risultava fuori</b><p>${pronto() ? (nf === 1 ? 'Adesso è 1 persona.' : `Adesso sono ${nf}.`) : ''} Chi non risponde passa tra le persone da trovare.</p></div></li>
         <li><div><b>Di' ai Vigili del Fuoco chi manca</b><p>L'app ti prepara nomi, piani e stanze.</p></div></li></ol>
         <button class="bt rosso grande" id="via" ${L.length ? '' : 'disabled'}>Inizia l'appello</button>
-        <p class="nota">Usa un solo dispositivo: le risposte non passano agli altri.</p></div>`;
+        <p class="nota">Usa un solo dispositivo: le risposte non passano agli altri.</p>${P ? '<p class="nota">Durante l\'appello vedi i numeri di telefono. Inizio e fine restano registrati per la direttrice.</p>' : ''}</div>`;
     el.querySelector('#via').onclick = () => {
-      const attesi = {}; for (const r of tutti()) attesi[r.id] = { nome: r.nome, cognome: r.cognome, camera: r.camera, piano: r.piano, telefono: r.telefono || '', stato: r.stato, aggiornato: r.aggiornato };
+      const attesi = {}; for (const r of tutti()) attesi[r.id] = { nome: r.nome, cognome: r.cognome, camera: r.camera, piano: r.piano, telefono: P ? '' : r.telefono || '', stato: r.stato, aggiornato: r.aggiornato };
       appello = { inizio: Date.now(), attesi, arrivati: {}, confermatiFuori: {}, nonRisponde: {} }; saveAppello(appello); scheda = nd ? 'trovare' : 'chiamare'; mostra('appello');
     };
   }
@@ -1397,8 +1477,8 @@ function viewStaff(){
     if (!el.querySelector('.lista')) {
       el.innerHTML = `<div class="capo scuro"><div class="capo-r"><h1>Elenco</h1></div><p class="quanti"></p></div><div class="largo"><div class="avvisi"></div>
         <div class="coppia"><button class="bt" id="nuovo">Aggiungi una persona</button><button class="bt chiaro" id="carica">Carica da Excel</button></div>
-        <div class="strumenti">${cercaHTML('Cerca nome, stanza o email')}</div><div class="lista"></div>${ctx.password || store.demo ? '<button class="bt chiaro" id="cambia" style="margin-top:26px">Cambia password</button>' : ''}${store.demo ? '' : '<button class="bt quieto" id="esci-sf">Disconnetti questo account</button>'}</div>`;
-      el.querySelector('#cambia')?.addEventListener('click', cambiaPassword);
+        <div class="strumenti">${cercaHTML('Cerca nome, stanza o email')}</div><div class="lista"></div><button class="bt chiaro" id="port" style="margin-top:26px">Account portineria</button>${ctx.password || store.demo ? '<button class="bt chiaro" id="cambia" style="margin-top:10px">Cambia password</button>' : ''}${store.demo ? '' : '<button class="bt quieto" id="esci-sf">Disconnetti questo account</button>'}</div>`;
+      el.querySelector('#cambia')?.addEventListener('click', cambiaPassword); el.querySelector('#port').onclick = portineria;
       attivaCerca(el, elenco); el.querySelector('#nuovo').onclick = () => scheda1(); el.querySelector('#carica').onclick = carica;
       el.querySelector('#esci-sf')?.addEventListener('click', async () => { if (await chiedi('Su questo dispositivo non vedrai più l\'elenco finché non accedi di nuovo. Disconnetto?', 'Disconnetti')) store.logout(); });
     }
@@ -1414,7 +1494,7 @@ function viewStaff(){
     const c = (k, t, v, x = '') => `<label>${t}<input name="${k}" value="${esc(v ?? '')}" ${x}></label>`;
     d.innerHTML = `<form method="dialog" novalidate><button type="button" class="chiudi" aria-label="Chiudi">${ico(ICO.x)}</button><h2>${id ? 'Modifica i dati' : 'Nuova persona'}</h2>
       <div class="campi">${c('nome', 'Nome', r.nome, 'maxlength="60"')}${c('cognome', 'Cognome', r.cognome, 'maxlength="60"')}${c('camera', 'Stanza', r.camera, 'maxlength="10"')}${c('piano', 'Piano (0 = terra)', r.piano, 'inputmode="numeric"')}${c('telefono', 'Telefono', r.telefono, 'type="tel" maxlength="30"')}${c('email', 'Email Google', id, 'type="email" maxlength="120" autocapitalize="none"')}</div>
-      ${id ? '<small>Se correggi l\'email, la persona accede con quella nuova. Se usava già il widget o l\'app Android, deve ricollegarli.</small>' : ''}<p class="err2" role="alert"></p><div><button type="submit">${id ? 'Salva' : 'Aggiungi'}</button>${id ? '<button type="button" class="via">Rimuovi dall\'elenco</button>' : ''}</div></form>`;
+      ${id ? '<small>Se correggi l\'email, la persona accede con quella nuova. Il widget e l\'app Android continuano a funzionare.</small>' : ''}<p class="err2" role="alert"></p><div><button type="submit">${id ? 'Salva' : 'Aggiungi'}</button>${id ? '<button type="button" class="via">Rimuovi dall\'elenco</button>' : ''}</div></form>`;
     const f = d.querySelector('form'), err = t => d.querySelector('.err2').textContent = t;
     d.querySelector('.chiudi').onclick = () => d.close(); d.onclose = () => d.remove();
     f.onsubmit = async e => { e.preventDefault();
@@ -1428,6 +1508,29 @@ function viewStaff(){
       try { if (!navigator.onLine && !store.demo) throw new Error('sei senza rete.'); await (id && mail !== id ? store.cambiaEmail(id, rec, data[id] || r) : store.importa([rec], false, new Set(Object.keys(data)))); d.close(); } catch (x) { b.disabled = false; err('Non salvato: ' + x.message); } };
     d.querySelector('.via')?.addEventListener('click', async () => { d.close(); if (await chiedi(`Rimuovo ${nomeCompleto(r)}, stanza ${r.camera}? Non comparirà più nell'appello.`, 'Rimuovi')) store.rimuovi(id).catch(x => avvisa('Non rimosso: ' + x.message)); });
     document.body.append(d); d.showModal();
+  }
+
+  /* account per la portineria: vede chi c'è e fa l'appello, senza email e senza telefoni fuori dall'appello */
+  function portineria(){
+    const d = document.createElement('dialog'); d.className = 'fin persona'; document.body.append(d);
+    d.innerHTML = `<form method="dialog" novalidate><button type="button" class="chiudi" aria-label="Chiudi">${ico(ICO.x)}</button><h2>Account portineria</h2><p>Vede chi è dentro o fuori e fa l'appello. Non vede le email. Vede i telefoni solo durante un appello.</p><div class="conti"><p>Carico…</p></div>
+      <h3>Nuovo account</h3><div class="campi una"><label for="nu">Nome utente<input id="nu" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="40"></label>${campoPassword('np', 'Password, almeno 10 caratteri', 'new-password')}</div><p class="err2" role="alert"></p><div><button type="submit">Crea account</button></div></form>`;
+    const f = d.querySelector('form'), err = t => d.querySelector('.err2').textContent = t, conti = d.querySelector('.conti'); attivaVedi(d);
+    d.querySelector('.chiudi').onclick = () => d.close(); d.onclose = () => d.remove();
+    const mostraConti = async () => {
+      try { const { account, registro } = await store.portinerie(), g = t => new Date(t).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+        conti.innerHTML = (account.length ? `<ul class="righe una-c">${account.map(a => `<li><span class="chi-r"><b>${esc(a.nome)}</b></span><button type="button" class="fai chiaro" data-t="${esc(a.id)}">Disattiva</button></li>`).join('')}</ul>` : '<p>Nessun account attivo.</p>')
+          + (registro.length ? `<h3>Ultimi appelli della portineria</h3><ul class="reg">${registro.map(r => `<li>${esc(r.nome)}, ${g(r.inizio)}${r.fine ? `, finito alle ${soloOra(r.fine)}` : ''}</li>`).join('')}</ul>` : '');
+        conti.querySelectorAll('[data-t]').forEach(b => b.onclick = async () => { if (b.dataset.ok) { b.disabled = true; try { await store.togliPortineria(b.dataset.t); await mostraConti(); } catch (x) { err('Non disattivato: ' + x.message); } } else { b.dataset.ok = 1; b.textContent = 'Confermi?'; } });
+      } catch (x) { conti.innerHTML = `<p>${navigator.onLine ? esc(x.message) : 'Sei senza rete.'}</p>`; } };
+    f.onsubmit = async e => { e.preventDefault(); const u = d.querySelector('#nu').value.trim(), p = d.querySelector('#np').value, b = f.querySelector('[type=submit]');
+      if (!/^[a-z0-9][a-z0-9 ._-]{2,}$/i.test(u)) return err('Nome utente: almeno 3 lettere o numeri, senza accenti.');
+      if (p.length < 10) return err('La password deve avere almeno 10 caratteri.');
+      b.disabled = true; err('');
+      try { await store.creaPortineria(emailStaff(u), p); d.querySelector('#nu').value = d.querySelector('#np').value = ''; await mostraConti(); err(''); avvisa(`Account creato. Si entra da Area staff con nome utente «${u.toLowerCase()}» e la password scelta.`); }
+      catch (x) { err(x.code === 'auth/email-already-in-use' ? 'Questo nome utente è già stato usato: scegline un altro.' : x.code === 'auth/weak-password' ? 'Password troppo semplice.' : 'Non creato: ' + x.message); }
+      b.disabled = false; };
+    d.showModal(); mostraConti();
   }
 
   function cambiaPassword(){
@@ -1472,12 +1575,12 @@ function viewStaff(){
   }
 
   addEventListener('beforeprint', foglioStampa);
-  mostra(vista);
+  mostra(vista); if (P && appello) prendiNumeri();
   const unsub = store.subscribeAll((d, c, err) => { errore = err || null; if (!err) data = d; cache = !!c; if (!cache && !err) ultimoOk = Date.now(); caricato = !!err || !cache || Object.keys(d).length > 0 || !navigator.onLine; disegna(); });
   cleanup.push(store.subscribeRichiesta(x => { richiesta = x || 0; if (vista === 'adesso') adesso(); }));
   const t = setInterval(() => { if (!cache) ultimoOk = Date.now(); if (vista === 'adesso' || $('.rapporto')) disegna(); }, 30000);
   const visto = () => { if (document.visibilityState === 'visible' && appello) tieniAcceso(true); }; document.addEventListener('visibilitychange', visto);
-  cleanup.push(unsub, () => { removeEventListener('beforeprint', foglioStampa); $('.foglio')?.remove(); clearInterval(t); clearTimeout(timerAnn); document.removeEventListener('visibilitychange', visto); tieniAcceso(false); document.body.classList.remove('staff'); document.querySelectorAll('dialog').forEach(d => d.remove()); });
+  cleanup.push(unsub, () => { removeEventListener('beforeprint', foglioStampa); $('.foglio')?.remove(); clearInterval(t); clearTimeout(timerAnn); clearTimeout(timerNum); document.removeEventListener('visibilitychange', visto); tieniAcceso(false); document.body.classList.remove('staff'); document.querySelectorAll('dialog').forEach(d => d.remove()); });
 }
 
 /* ---------- avvio ---------- */
@@ -1496,7 +1599,7 @@ function viewStaff(){
   route();
   // il ruolo (staff/residente) viene ricontrollato in sottofondo senza rallentare l'avvio
   if (!store.demo && ctx.user) store.aggiornaRuolo().then(r => {
-    if (r && (r.role !== ctx.role || r.isResident !== ctx.isResident)) { Object.assign(ctx, r); route(); }
+    if (r && (r.role !== ctx.role || r.isResident !== ctx.isResident || !!r.portineria !== !!ctx.portineria)) { Object.assign(ctx, r); route(); }
   });
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

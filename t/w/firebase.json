@@ -12,6 +12,8 @@
       "**/.env*",
       "**/*.log",
       ".gitignore",
+      "*.md",
+      "*.gs",
       "**/node_modules/**"
     ],
     "headers": [

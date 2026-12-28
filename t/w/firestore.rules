@@ -14,18 +14,42 @@ service cloud.firestore {
     // Oppure, per chi entra con nome utente e password, un documento con ID uguale al suo UID.
     // L'UID lo assegna Firebase: creare da soli un account con password non dà nessun permesso.
     function staffGoogle() {
-      return signedIn() && exists(/databases/$(database)/documents/staff/$(myEmail()));
+      return signedIn() && completo(myEmail());
     }
     function staffPassword() {
       return request.auth != null
         && request.auth.token.firebase.sign_in_provider == 'password'
-        && exists(/databases/$(database)/documents/staff/$(request.auth.uid));
+        && completo(request.auth.uid);
+    }
+    // Accesso completo = scheda in /staff SENZA il campo "ruolo". Un ruolo scritto male non dà nessun permesso.
+    function completo(id) {
+      return exists(/databases/$(database)/documents/staff/$(id))
+        && !('ruolo' in get(/databases/$(database)/documents/staff/$(id)).data);
+    }
+    // Portineria: vede chi è dentro o fuori, fa l'appello. Mai le email; i telefoni solo con un appello aperto.
+    function isPortineria() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'password'
+        && exists(/databases/$(database)/documents/staff/$(request.auth.uid))
+        && get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.get('ruolo', '') == 'portineria';
+    }
+    function appelloAperto() {
+      return exists(/databases/$(database)/documents/appelli/$(request.auth.uid))
+        && request.time < get(/databases/$(database)/documents/appelli/$(request.auth.uid)).data.inizio + duration.value(4, 'h');
+    }
+    function isPersonale() {
+      return isStaff() || isPortineria();
+    }
+    // codice casuale del residente che ha fatto l'accesso
+    function mioRid() {
+      return get(/databases/$(database)/documents/residenti/$(myEmail())).data.get('rid', '');
     }
     function isStaff() {
       return staffPassword() || staffGoogle();
     }
     function schemaOk(d) {
-      return d.keys().hasOnly(['nome', 'cognome', 'camera', 'piano', 'telefono', 'stato', 'aggiornato'])
+      return d.keys().hasOnly(['nome', 'cognome', 'camera', 'piano', 'telefono', 'stato', 'aggiornato', 'rid'])
+        && (!('rid' in d) || (d.rid is string && d.rid.size() >= 20 && d.rid.size() <= 64))
         && d.stato in ['dentro', 'fuori']
         && d.nome is string && d.nome.size() > 0 && d.nome.size() <= 60
         && d.cognome is string && d.cognome.size() <= 60
@@ -43,7 +67,11 @@ service cloud.firestore {
       allow update: if signedIn() && myEmail() == email
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stato', 'aggiornato'])
         && request.resource.data.stato in ['dentro', 'fuori']
-        && request.resource.data.aggiornato == request.time;   // l'ora la mette il server, non il telefono
+        && request.resource.data.aggiornato == request.time   // l'ora la mette il server, non il telefono
+        // lo stesso stato deve andare anche in /pubblici, che è quello che legge la portineria
+        && (!('rid' in resource.data) || (
+          getAfter(/databases/$(database)/documents/pubblici/$(resource.data.rid)).data.stato == request.resource.data.stato
+          && getAfter(/databases/$(database)/documents/pubblici/$(resource.data.rid)).data.aggiornato == request.time));
 
       // Lo staff gestisce l'elenco (import CSV, rimozione ex residenti).
       allow create: if isStaff() && schemaOk(request.resource.data) && request.resource.data.aggiornato == request.time;
@@ -51,19 +79,59 @@ service cloud.firestore {
       allow delete: if isStaff();
     }
 
+    // ---------------- pubblici/{rid} e contatti/{rid} ----------------
+    // Gli stessi residenti divisi in due, con un codice casuale al posto dell'email:
+    // pubblici = nome, stanza e stato; contatti = telefono.
+    match /pubblici/{rid} {
+      allow read: if isPersonale();
+      allow create, update: if isStaff() && !('telefono' in request.resource.data) && !('rid' in request.resource.data) && schemaOk(request.resource.data);
+      allow update: if signedIn() && mioRid() == rid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stato', 'aggiornato'])
+        && request.resource.data.stato in ['dentro', 'fuori']
+        && request.resource.data.aggiornato == request.time;
+      allow delete: if isStaff();
+    }
+    match /contatti/{rid} {
+      allow read: if isStaff() || (isPortineria() && appelloAperto());
+      allow create, update: if isStaff() && request.resource.data.keys().hasOnly(['telefono']) && request.resource.data.telefono is string && request.resource.data.telefono.size() <= 30;
+      allow delete: if isStaff();
+    }
+
+    // ---------------- appelli/{uid} e registro/{id} ----------------
+    // La portineria apre i telefoni iniziando un appello: vale 4 ore e lascia per forza una riga nel registro.
+    match /appelli/{uid} {
+      allow get, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if isPortineria() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['registro', 'inizio'])
+        && request.resource.data.inizio == request.time
+        && getAfter(/databases/$(database)/documents/registro/$(request.resource.data.registro)).data.inizio == request.time
+        && getAfter(/databases/$(database)/documents/registro/$(request.resource.data.registro)).data.uid == uid;
+    }
+    match /registro/{id} {
+      allow read, delete: if isStaff();
+      allow create: if isPortineria()
+        && request.resource.data.keys().hasOnly(['uid', 'nome', 'inizio'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.nome is string && request.resource.data.nome.size() <= 60
+        && request.resource.data.inizio == request.time;
+      allow update: if isPortineria() && resource.data.uid == request.auth.uid && !('fine' in resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fine'])
+        && request.resource.data.fine == request.time;
+    }
+
     // ---------------- pulsanti/{codice} ----------------
     // Pulsante sul telefono (HTTP Shortcuts / Comandi): il codice è un segreto lungo e casuale
     // che fa da "chiave". Chi lo conosce può SOLO cambiare stato (dentro/fuori) di quel pulsante.
     match /pulsanti/{codice} {
       // Lettura: lo staff (per la lista) e il proprietario. Nessuno può elencare i codici senza login.
-      allow read: if isStaff() || (signedIn() && resource.data.email == myEmail());
+      allow read: if isPersonale() || (signedIn() && (resource.data.rid == mioRid() || resource.data.email == myEmail()));
 
       // Creazione: solo il residente loggato, per se stesso, se è nell'elenco.
       allow create: if signedIn()
         && codice.size() >= 24
-        && request.resource.data.keys().hasOnly(['email', 'stato', 'aggiornato'])
-        && request.resource.data.email == myEmail()
-        && exists(/databases/$(database)/documents/residenti/$(myEmail()))
+        && request.resource.data.keys().hasOnly(['rid', 'stato', 'aggiornato'])
+        && request.resource.data.rid.size() >= 20
+        && request.resource.data.rid == mioRid()
         && request.resource.data.stato in ['dentro', 'fuori']
         && request.resource.data.aggiornato == request.time;
 
@@ -72,8 +140,11 @@ service cloud.firestore {
         && request.resource.data.stato in ['dentro', 'fuori']
         && request.resource.data.aggiornato == request.time;
 
-      // Eliminazione: il proprietario o lo staff.
-      allow delete: if isStaff() || (signedIn() && resource.data.email == myEmail());
+      // La direzione toglie l'email dai codici vecchi e mette il codice casuale.
+      allow update: if isStaff() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rid', 'email']) && !('email' in request.resource.data);
+
+      // Eliminazione: il proprietario o la direzione.
+      allow delete: if isStaff() || (signedIn() && (resource.data.rid == mioRid() || resource.data.email == myEmail()));
     }
 
     // ---------------- richieste/ultima ----------------
@@ -81,22 +152,21 @@ service cloud.firestore {
     // leggere anche l'app Android, che non fa login. Al massimo una ogni 30 secondi.
     match /richieste/ultima {
       allow get: if true;
-      allow create, update: if isStaff()
+      allow create, update: if isPersonale()
         && request.resource.data.keys().hasOnly(['quando'])
         && request.resource.data.quando == request.time
         && (resource == null || request.time > resource.data.quando + duration.value(30, 's'));
     }
 
-    // ---------------- avvisi/{email} ----------------
+    // ---------------- avvisi/{rid} ----------------
     // Codice per mandare le notifiche a un iPhone. Lo scrive il residente, lo usa lo staff per l'invio.
-    match /avvisi/{email} {
-      allow read: if isStaff();
-      allow create, update: if signedIn() && myEmail() == email
-        && exists(/databases/$(database)/documents/residenti/$(myEmail()))
+    match /avvisi/{rid} {
+      allow read: if isPersonale();
+      allow create, update: if signedIn() && mioRid() == rid
         && request.resource.data.keys().hasOnly(['token', 'aggiornato'])
         && request.resource.data.token is string && request.resource.data.token.size() <= 1000
         && request.resource.data.aggiornato == request.time;
-      allow delete: if isStaff() || (signedIn() && myEmail() == email);
+      allow delete: if isPersonale() || (signedIn() && mioRid() == rid);
     }
 
     // ---------------- consensi/{id} ----------------
@@ -122,9 +192,16 @@ service cloud.firestore {
 
     // ---------------- staff/{email} ----------------
     match /staff/{email} {
-      // L'elenco staff si modifica solo dalla console Firebase.
+      // Gli account completi si aggiungono solo dalla console Firebase; quelli della portineria anche dall'area staff.
       allow get: if (request.auth != null && request.auth.uid == email) || (signedIn() && myEmail() == email);
-      allow list, write: if false;
+      allow list: if isStaff();
+      allow create: if isStaff()
+        && request.resource.data.keys().hasOnly(['ruolo', 'nome', 'creato'])
+        && request.resource.data.ruolo == 'portineria'
+        && request.resource.data.nome is string && request.resource.data.nome.size() <= 60
+        && request.resource.data.creato == request.time;
+      allow update: if false;
+      allow delete: if isStaff() && resource.data.get('ruolo', '') == 'portineria';
     }
   }
 }

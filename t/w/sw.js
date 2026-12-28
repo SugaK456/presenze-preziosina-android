@@ -2,7 +2,7 @@
 // HTML: subito dalla cache, aggiornamento in sottofondo (la nuova versione arriva al prossimo avvio).
 // config.js e residenza.js: rete con attesa massima di 1,5 s, poi cache.
 // Librerie Firebase e file statici: prima la cache.
-const CACHE = 'preziosina-v13';
+const CACHE = 'preziosina-v14';
 const SHELL = ['./', './index.html', './manifest.json', './font/gabarito.woff2', './font/figtree.woff2', './font/figtree-ext.woff2', './icon-192.png', './icon-512.png', './esco-96.png', './rientro-96.png', './mascotte/icona.png'];
 
 self.addEventListener('install', e => {
@@ -11,8 +11,13 @@ self.addEventListener('install', e => {
 });
 
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))));
-  self.clients.claim();
+  // Versione nuova: le pagine aperte con quella vecchia si ricaricano da sole.
+  e.waitUntil((async () => {
+    const vecchie = (await caches.keys()).filter(k => k !== CACHE);
+    await Promise.all(vecchie.map(k => caches.delete(k)));
+    await self.clients.claim();
+    if (vecchie.length) for (const c of await self.clients.matchAll({ type: 'window' })) { const u = new URL(c.url); u.searchParams.set('agg', '1'); c.navigate(u.href).catch(() => {}); }
+  })());
 });
 
 self.addEventListener('fetch', e => {
