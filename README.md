@@ -44,3 +44,6 @@ Deve restare sempre la stessa, altrimenti gli aggiornamenti non si installano so
 
 ## Requisiti
 Android 8.0 o superiore.
+
+## Richiesta "dove sei?" dello staff
+`Richiesta.kt` riceve la notifica (Firebase Cloud Messaging, argomento `residenti`) e invia la risposta. L'ID dell'app su Firebase non è nel codice: arriva da `notifiche.js` del sito. Finché manca, la funzione resta spenta.

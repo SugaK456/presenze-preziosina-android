@@ -87,18 +87,24 @@ object Promemoria {
     fun scatta(c: Context) {
         programma(c)   // prima di tutto il prossimo
         if (!attivi(c) || !Prefs.collegato(c)) return
-        val fino = System.currentTimeMillis() + DURATA_MS
-        Prefs.sp(c).edit().putLong("promemoria_fino", fino).apply()
+        if (Richiesta.aperta(c)) return   // la residenza lo sta già chiedendo
+        accendi(c, DURATA_MS)
+        mostraNotifica(c)
+    }
+
+    /** Tessera gialla per un po', poi torna del suo colore. */
+    fun accendi(c: Context, durata: Long, richiesta: Boolean = false) {
+        val fino = System.currentTimeMillis() + durata
+        Prefs.sp(c).edit().putLong("promemoria_fino", fino).putBoolean("richiesta_aperta", richiesta).apply()
         c.getSystemService(AlarmManager::class.java)
             ?.let { sveglia(it, fino + 1000L, intento(c, AZ_FINE, 101)) }
         PresenzeWidget.aggiornaTutti(c)
-        mostraNotifica(c)
     }
 
     /** Fine anticipata: l'utente ha confermato o ha premuto un pulsante. */
     fun chiudi(c: Context) {
         val eraInCorso = inCorso(c)
-        Prefs.sp(c).edit().putLong("promemoria_fino", 0L).apply()
+        Prefs.sp(c).edit().putLong("promemoria_fino", 0L).putBoolean("richiesta_aperta", false).apply()
         c.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICA_ID)
         c.getSystemService(AlarmManager::class.java)?.cancel(intento(c, AZ_FINE, 101))
         if (eraInCorso) PresenzeWidget.aggiornaTutti(c)
@@ -115,18 +121,19 @@ object Promemoria {
         Notification.Action.Builder(Icon.createWithResource(c, R.drawable.ic_notifica), testo, pi).build()
 
     fun mostraNotifica(c: Context) {
-        creaCanale(c)
+        val chiesta = Richiesta.aperta(c)
+        if (chiesta) Richiesta.creaCanale(c) else creaCanale(c)
         fun t(it: String, en: String) = Prefs.t(c, it, en)
         val apri = PendingIntent.getActivity(
             c, 102, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val b = Notification.Builder(c, CANALE)
+        val b = Notification.Builder(c, if (chiesta) Richiesta.CANALE else CANALE)
             .setSmallIcon(R.drawable.ic_notifica)
             .setColor(0xFF1C6E52.toInt())
             .setContentIntent(apri)
             .setAutoCancel(true)
-            .setTimeoutAfter(DURATA_MS)
+            .setTimeoutAfter(if (chiesta) Richiesta.DURATA_MS else DURATA_MS)
             .setCategory(Notification.CATEGORY_REMINDER)
         when (Prefs.stato(c)) {
             "fuori" -> b.setContentTitle(t("Sei ancora fuori?", "Are you still out?"))
@@ -142,6 +149,14 @@ object Promemoria {
                 .addAction(azione(c, t("Sono dentro", "I'm in"), intento(c, AZ_CAMBIA, 104, "dentro")))
                 .addAction(azione(c, t("Sono fuori", "I'm out"), intento(c, AZ_CAMBIA, 105, "fuori")))
         }
+        if (chiesta) {
+            b.setContentTitle(t("La residenza chiede: dove sei?", "The residence asks: where are you?"))
+            b.setContentText(when (Prefs.stato(c)) {
+                "fuori" -> t("Risulti fuori. Rispondi con un tocco.", "You are marked as out. Answer with one tap.")
+                "dentro" -> t("Risulti dentro. Rispondi con un tocco.", "You are marked as in. Answer with one tap.")
+                else -> t("Rispondi con un tocco.", "Answer with one tap.")
+            })
+        }
         try {
             c.getSystemService(NotificationManager::class.java)?.notify(NOTIFICA_ID, b.build())
         } catch (_: SecurityException) { /* notifiche non consentite: resta comunque la tessera gialla sul widget */ }
@@ -154,7 +169,10 @@ class PromemoriaReceiver : BroadcastReceiver() {
         when (i.action) {
             Promemoria.AZ_SCATTA -> Promemoria.scatta(c)
             Promemoria.AZ_FINE -> PresenzeWidget.aggiornaTutti(c)
-            Promemoria.AZ_CONFERMA -> {
+            Promemoria.AZ_CONFERMA -> if (Richiesta.aperta(c)) {
+                val pr = goAsync()
+                Thread { try { Richiesta.conferma(c) } finally { pr.finish() } }.start()
+            } else {
                 Promemoria.chiudi(c)
                 Azioni.avviso(c, Prefs.t(c, "Grazie, stato confermato", "Thanks, status confirmed"))
             }

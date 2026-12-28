@@ -54,6 +54,8 @@ android {
 
 dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.1")
+    // richiesta "dove sei?" dello staff (vedi Richiesta.kt)
+    implementation("com.google.firebase:firebase-messaging:24.1.0")
     // area staff: il sito a schermo intero dentro Chrome, dove l'accesso con Google è permesso
     implementation("com.google.androidbrowserhelper:androidbrowserhelper:2.5.0")
 }

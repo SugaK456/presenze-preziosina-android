@@ -147,6 +147,10 @@ function viewNonAbilitato(){
 }
 
 /* ---------- App ---------- */
+const DURATA_RICHIESTA = 30 * 60e3;   // per mezz'ora l'app chiede "dove sei?", poi la richiesta scade
+const IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// iPhone riceve notifiche dal sito solo se è stato aggiunto alla Home e aperto da lì. Su Android ci pensa l'app.
+const PUSH_IPHONE = () => !NATIVO && IPHONE && !!navigator.standalone && 'Notification' in window && 'PushManager' in window && !!store.pushAttivo;
 let sezione = 'stato', sistema = /iPhone|iPad|iPod/.test(navigator.userAgent) ? 'ios' : 'android', esitoPulsante = '';
 const LINK_APK = 'https://github.com/SugaK456/presenze-preziosina-android/releases/latest/download/presenze-preziosina.apk';
 function bloccoCodice(titolo, testo){
@@ -165,7 +169,7 @@ function viewResidente(){
     <main class="vista scorre" id="v-emergenza"></main><main class="vista scorre" id="v-widget"></main><main class="vista scorre" id="v-profilo"></main>
     <nav class="barra" aria-label="${T('Sezioni', 'Sections')}">${voci.map(([k, t]) => `<button data-v="${k}"><i>${ico(ICO[k])}</i>${t}</button>`).join('')}</nav></div>`;
   const st = $('.st'), palco = $('.palco');
-  let me = null, pulsanti = [], prima = true, statoVisto = null, facciaVista = '', attesaDa = 0, fermo = 0, timerMsg, timerPasso;
+  let me = null, chiestaAlle = 0, pulsanti = [], prima = true, statoVisto = null, facciaVista = '', attesaDa = 0, fermo = 0, timerMsg, timerPasso;
 
   /* sezioni: il tasto Indietro del telefono riporta a Stato */
   function mostra(k){
@@ -197,6 +201,8 @@ function viewResidente(){
   $('#sw2').onclick = () => { if (me && Date.now() >= fermo) { fermo = Date.now() + 900; registra('fuori'); } };
 
   function disegnaStato(){
+    // sul sito la richiesta dello staff arriva dal database; nell'app Android la tiene il telefono
+    if (!NATIVO) me.chiesta = me.attenta = !!chiestaAlle && !me._pending && Date.now() - chiestaAlle < DURATA_RICHIESTA && (me.aggiornato || 0) < chiestaAlle;
     const fuori = me.stato === 'fuori', stato = fuori ? 'fuori' : 'dentro', chi = $('.chi');
     const metti = () => { chi.innerHTML = personaggio(stato, me.camera, me.attenta); };
     const faccia = stato + !!me.attenta + me.camera, nuovaFaccia = faccia !== facciaVista; facciaVista = faccia;
@@ -219,13 +225,16 @@ function viewResidente(){
     const ore = oreDa(me.aggiornato), av = $('#avviso');
     let testo = '', bottone = '', fai = null, dopo = null;
     if (me.codiceNo) { testo = T("Il tuo codice non vale più, quindi lo stato non parte. Ricollega l'app dal sito.", 'Your code is no longer valid, so your status is not sent. Link the app again from the website.'); bottone = T('Apri il sito', 'Open the website'); fai = () => NATIVO.apriSito(); }
+    else if (me.chiesta && !me.ignoto) { testo = T(`La residenza chiede dove sei adesso. Risulti ${fuori ? 'fuori' : 'dentro'}.`, `The residence is asking where you are now. You are marked as ${fuori ? 'out' : 'in'}.`); bottone = fuori ? T('Sì, sono fuori', "Yes, I'm out") : T('Sì, sono dentro', "Yes, I'm in"); fai = () => NATIVO ? NATIVO.conferma() : registra(stato, false); }
     else if (me.attenta && !me.ignoto) { testo = T(`Controlla che il tuo status sia veritiero. Risulti ${fuori ? 'fuori' : 'dentro'}.`, `Check that your status is true. You are marked as ${fuori ? 'out' : 'in'}.`); bottone = T('Sì, è giusto', "Yes, that's right"); fai = () => NATIVO.conferma(); }
     else if (fuori && ore >= 48) testo = T(`Risulti fuori da ${Math.floor(ore / 24)} giorni. Se sei già rientrato, tocca Rientro. Se resti via, controlla di aver compilato il registro assenze.`, `You have been out for ${Math.floor(ore / 24)} days. If you are already back, tap I'm back. If you are staying away, check that you filled in the absence register.`);
     else if (fuori && ore > ORE_DA_VERIFICARE) testo = T(`Risulti fuori da ${Math.floor(ore)} ore. Se sei già rientrato, tocca Rientro.`, `You have been out for ${Math.floor(ore)} hours. If you are already back, tap I'm back.`);
+    else if (NATIVO && !me.ignoto && me.notifiche === false) { testo = T('Le notifiche sono bloccate. Se la residenza chiede dove sei, non te ne accorgi.', 'Notifications are blocked. If the residence asks where you are, you will not notice.'); bottone = T('Consenti', 'Allow'); fai = () => NATIVO.permesso(); }
+    else if (PUSH_IPHONE() && Notification.permission === 'default') { testo = T('Vuoi una notifica quando la residenza chiede dove sei?', 'Do you want a notification when the residence asks where you are?'); bottone = T('Attiva', 'Turn on'); fai = attivaPush; }
     else if (NATIVO && me.faseAgg === 'scarico') testo = T("Scarico la versione nuova. Alla fine l'app si chiude: riaprila.", 'Downloading the new version. The app closes when it is done: open it again.');
     else if (NATIVO && !me.ignoto && me.nuova && !me.autoAgg) { testo = T("C'è una versione nuova dell'app.", 'There is a new version of the app.'); bottone = T('Aggiorna', 'Update'); fai = () => NATIVO.aggiornaApp(); }
     else if (NATIVO && !me.ignoto && me.autoPossibile && !me.autoAgg && !me.nonOra) { testo = T("Vuoi che l'app si aggiorni da sola?", 'Do you want the app to update by itself?'); bottone = T('Attiva', 'Turn on'); fai = () => NATIVO.aggiornaApp(); dopo = () => NATIVO.nonOra(); }
-    av.classList.toggle('calmo', !me.codiceNo && !me.attenta && !!(NATIVO && /versione nuova|new version|aggiorni|by itself/.test(testo)));
+    av.classList.toggle('calmo', !me.codiceNo && !me.attenta && /versione nuova|new version|aggiorni|by itself|notific/i.test(testo));
     av.hidden = !testo; av.classList.toggle('giallo', !!me.attenta && !me.codiceNo); av.textContent = testo;
     if (bottone) { const b = document.createElement('button'); b.textContent = bottone; b.onclick = fai; av.append(b); }
     if (dopo) { const b = document.createElement('button'); b.className = 'tenue'; b.textContent = T('Non ora', 'Not now'); b.onclick = dopo; av.append(b); }
@@ -295,7 +304,7 @@ function viewResidente(){
           ${li(T('Collegala al tuo profilo', 'Link it to your profile'), p ? T("L'app si apre già collegata alla tua stanza.", 'The app opens already linked to your room.') : T('Prima serve un codice personale: lo crei una volta sola.', 'You need a personal code first: you create it only once.'), p ? `<a class="bt" id="collega" href="${esc(link)}">${T("Collega l'app", 'Link the app')}</a>` : crea)}
           ${li(T('Aggiungi il widget', 'Add the widget'), T("Nell'app apri la sezione Widget e tocca «Aggiungi il widget alla Home».", 'In the app open the Widget section and tap “Add the widget to the Home screen”.'))}</ol>`
         : `<ol class="passi2">
-          ${li(T("Metti l'app sulla Home", 'Put the app on your Home screen'), T('In Safari tocca Condividi, poi «Aggiungi alla schermata Home». Per molti basta questo.', 'In Safari tap Share, then “Add to Home Screen”. For many people this is enough.'))}
+          ${li(T("Metti l'app sulla Home", 'Put the app on your Home screen'), T('In Safari tocca Condividi, poi «Aggiungi alla schermata Home». Aprila da lì e attiva le notifiche: ti avvisa se la residenza chiede dove sei.', 'In Safari tap Share, then “Add to Home Screen”. Open it from there and turn on notifications: it alerts you if the residence asks where you are.'))}
           ${li(T('Vuoi anche il widget? Usa Comandi', 'Want the widget too? Use Shortcuts'), T("Servono circa dieci passaggi, una volta sola. L'app Comandi è già sull'iPhone.", 'It takes about ten steps, only once. The Shortcuts app is already on your iPhone.'), p ? '' : crea)}</ol>`}</section>
       ${p ? `<section class="blocco">${and ? `<details><summary>${T("«Collega l'app» non apre niente?", '“Link the app” opens nothing?')}</summary><div class="dentro-det"><p>${T("Copia questo link e nell'app tocca «Ho copiato il link».", 'Copy this link, then in the app tap “I copied the link”.')}</p>${bloccoCodice(T('Link di collegamento', 'Link'), link)}</div></details>
           <details><summary>${T('Alternativa: HTTP Shortcuts', 'Alternative: HTTP Shortcuts')}</summary><div class="dentro-det"><ol><li>${T('Installa HTTP Shortcuts dal Play Store.', 'Install HTTP Shortcuts from the Play Store.')}</li><li>${T('Tocca +, poi «Importa da cURL», e incolla il comando Esco.', 'Tap +, then “Import from cURL”, and paste the Esco command.')}</li><li>${T('Ripeti con Rientro e aggiungi i widget alla Home.', 'Repeat with Rientro and add the widgets to your Home screen.')}</li></ol>${bloccoCodice('Esco', fu.curl)}${bloccoCodice('Rientro', de.curl)}</div></details>`
@@ -368,6 +377,11 @@ function viewResidente(){
     $('#vecchio').onclick = () => { store.demoVecchio(); mostraStato(); };
     $('#azzera').onclick = () => store.resetDemo();
   }
+  async function attivaPush(){
+    try { const ok = await store.attivaPush(); if (!ok) avvisa(T('Notifiche non consentite. Puoi attivarle dalle Impostazioni dell\'iPhone, alla voce Notifiche.', 'Notifications not allowed. You can turn them on in the iPhone Settings, under Notifications.')); }
+    catch (e) { avvisa(T('Non riesco ad attivare le notifiche: ', 'Cannot turn on notifications: ') + e.message); }
+    ridisegna();
+  }
   const mostraStato = () => st.querySelector('[data-v=stato]').click();
 
   function guida(){
@@ -410,6 +424,7 @@ function viewResidente(){
   });
   cleanup.push(unsub);
   if (!st.querySelector('#sw')) return;
+  if (!NATIVO) { cleanup.push(store.subscribeRichiesta(q => { chiestaAlle = q || 0; if (me) disegnaStato(); })); if (PUSH_IPHONE() && Notification.permission === 'granted') store.attivaPush().catch(() => {}); }
   const rete = () => ridisegna(), t = setInterval(() => me && disegnaStato(), 5000);
   addEventListener('online', rete); addEventListener('offline', rete);
   cleanup.push(() => { removeEventListener('online', rete); removeEventListener('offline', rete); clearInterval(t); clearTimeout(timerMsg); clearTimeout(timerPasso); });

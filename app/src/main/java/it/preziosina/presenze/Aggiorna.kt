@@ -62,7 +62,7 @@ object Aggiorna {
     fun fase(c: Context): String = Prefs.sp(c).getString("agg_fase", "") ?: ""
     fun setFase(c: Context, f: String) = Prefs.sp(c).edit().putString("agg_fase", f).apply()
 
-    /** Controllo due volte al giorno, con qualsiasi rete (l'APK pesa circa 2 MB). */
+    /** Controllo due volte al giorno, con qualsiasi rete (l'APK pesa circa 3 MB). */
     fun programma(c: Context) {
         val r = PeriodicWorkRequestBuilder<AggiornaWorker>(12, TimeUnit.HOURS)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
@@ -171,6 +171,7 @@ object Aggiorna {
 class AggiornaWorker(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val c = applicationContext
+        try { Notifiche.scarica(c) } catch (_: Exception) { /* al prossimo giro */ }
         try {
             Aggiorna.cerca(c)
             when {
