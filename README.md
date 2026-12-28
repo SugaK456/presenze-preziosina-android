@@ -14,7 +14,7 @@ App Android con le stesse schermate della web app (Stato, Emergenza, Widget, Pro
 - Indirizzo, punto di raccolta e reception arrivano da `residenza.js` del sito, letti come testo.
 
 ## Area staff
-Il pulsante "Area staff" apre il sito a schermo intero dentro Chrome (Trusted Web Activity), con l'accesso Google normale. Perché sparisca la barra dell'indirizzo, il sito deve pubblicare `.well-known/assetlinks.json` con l'impronta della chiave di firma.
+Il pulsante "Area staff" apre il sito a schermo intero dentro Chrome (Trusted Web Activity), dove lo staff accede con nome utente e password (o con Google). Perché sparisca la barra dell'indirizzo, il sito deve pubblicare `.well-known/assetlinks.json` con l'impronta della chiave di firma.
 
 ## Aggiornamenti automatici
 Ogni push su `main` crea una Release: i telefoni la trovano da soli (controllo due volte al giorno, `Aggiorna.kt`).

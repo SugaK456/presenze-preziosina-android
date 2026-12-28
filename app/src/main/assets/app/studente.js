@@ -96,7 +96,7 @@ const pianoTesto = p => Number(p) === 0 ? T('piano terra', 'ground floor') : T(`
 /* ---------- Accesso ---------- */
 function viewLogin(){
   clean(); document.body.classList.add('studente'); coloreBarra('#1C6E52'); document.documentElement.lang = lingua;
-  app.innerHTML = `<div class="st"><main class="ingresso"><div class="testa-d" style="justify-content:flex-end"><button class="tondo" id="lin">${T('English', 'Italiano')}</button></div>
+  app.innerHTML = `<div class="st"><main class="ingresso"><div class="testa-d" style="justify-content:space-between"><a class="tondo" href="#staff">${T('Area staff', 'Staff area')}</a><button class="tondo" id="lin">${T('English', 'Italiano')}</button></div>
     <div class="fig">${figura('dentro', '?')}</div>
     <h1>${T('Dentro o fuori? Basta un tocco.', 'In or out? One tap.')}</h1>
     <p>${T("Se c'è un'emergenza, i soccorsi sanno chi cercare nella residenza.", 'In an emergency, rescuers know who to look for in the residence.')}</p>
@@ -104,6 +104,46 @@ function viewLogin(){
     <p>${T("Usa l'account che hai comunicato alla residenza.", 'Use the account you gave to the residence.')}</p></main></div>`;
   $('#lin').onclick = () => cambiaLingua(viewLogin);
   $('#go').onclick = () => store.login();
+}
+
+/* ---------- Accesso dello staff: nome utente e password ----------
+   Il nome utente diventa un indirizzo interno (non è una casella vera). Chi scrive un'email intera usa quella. */
+const DOMINIO_STAFF = 'presenze-preziosina.web.app';
+const emailStaff = u => { u = u.trim().toLowerCase(); return u.includes('@') ? u : u.replace(/\s+/g, '.') + '@' + DOMINIO_STAFF; };
+const erroreAccesso = e => ({
+  'auth/too-many-requests': 'Troppi tentativi. Aspetta qualche minuto e riprova.',
+  'auth/network-request-failed': 'Sei senza rete. Per accedere serve internet.',
+  'auth/operation-not-allowed': 'L\'accesso con password non è ancora attivo su Firebase.',
+  'auth/user-disabled': 'Questo account è stato disattivato.',
+  'auth/weak-password': 'La password nuova è troppo semplice.',
+  'auth/password-does-not-meet-requirements': 'La password nuova è troppo semplice.'
+}[e.code] || (/invalid|wrong|not-found/.test(e.code || '') ? 'Nome utente o password sbagliati.' : 'Non riesco ad accedere: ' + e.message));
+const campoPassword = (id, t, ac) => `<label for="${id}">${t}</label><span class="pw"><input id="${id}" type="password" autocomplete="${ac}" autocapitalize="none" spellcheck="false"><button type="button" data-vedi="${id}">Mostra</button></span>`;
+const attivaVedi = el => el.querySelectorAll('[data-vedi]').forEach(b => b.onclick = () => { const i = el.querySelector('#' + b.dataset.vedi), v = i.type === 'password'; i.type = v ? 'text' : 'password'; b.textContent = v ? 'Nascondi' : 'Mostra'; });
+
+function viewAccessoStaff(){
+  clean(); document.body.classList.remove('staff'); document.body.classList.add('studente'); coloreBarra('#0D3A2B'); document.documentElement.lang = 'it';
+  const altro = !store.demo && ctx.user && ctx.email;
+  app.innerHTML = `<div class="st"><main class="ingresso scuro"><div class="testa-d"><a class="tondo" href="#">Indietro</a></div>
+    <form class="accesso" novalidate><h1>Area staff</h1><p>Per la direttrice, la portineria e i volontari.</p>
+      <label for="ut">Nome utente</label><input id="ut" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
+      ${campoPassword('pa', 'Password', 'current-password')}
+      <p class="err3" role="alert"></p><button class="bt" type="submit">Accedi</button>
+      ${altro ? `<p class="nota2">Ora il sito è aperto con ${esc(ctx.email)}. Accedendo qui passi all'account staff. Widget e app Android restano collegati alla tua stanza.</p>` : '<button class="bt velato2" type="button" id="goo">Accedi con Google</button>'}
+      <p class="nota2">Password dimenticata? Chiedi a chi gestisce l'app.</p></form></main></div>`;
+  const f = $('.accesso'), err = t => $('.err3').textContent = t;
+  attivaVedi(f); $('#goo')?.addEventListener('click', () => store.login());
+  f.onsubmit = async e => { e.preventDefault(); const u = $('#ut').value, p = $('#pa').value;
+    if (!u.trim() || !p) return err('Scrivi nome utente e password.');
+    const b = f.querySelector('[type=submit]'); b.disabled = true; b.textContent = 'Accedo…'; err('');
+    try { await store.loginStaff(emailStaff(u), p); } catch (x) { b.disabled = false; b.textContent = 'Accedi'; err(erroreAccesso(x)); } };
+}
+
+/* account con password che nessuno ha ancora abilitato */
+function viewNonAbilitato(){
+  clean(); document.body.classList.add('studente'); coloreBarra('#0D3A2B');
+  app.innerHTML = `<div class="st"><main class="ingresso scuro"><div class="accesso"><h1>Account non abilitato</h1><p>La password è giusta, ma questo account non fa parte dello staff. Chi gestisce l'app deve abilitarlo con questo codice:</p><p class="codice-u">${esc(ctx.uid)}</p><button class="bt" id="out">Esci</button></div></main></div>`;
+  $('#out').onclick = () => store.logout();
 }
 
 /* ---------- App ---------- */
@@ -316,7 +356,7 @@ function viewResidente(){
         <p style="margin-top:16px">${T("L'app tiene solo l'ultimo stato. Serve per le emergenze.", 'The app keeps only your latest status. It is there for emergencies.')}</p></section>
       <section class="blocco"><div class="pila" style="margin:0"><button class="bt chiaro" id="lin2">${T('Switch to English', "Passa all'italiano")}</button><button class="bt chiaro" id="riguida">${T('Rivedi come funziona', 'See how it works again')}</button>${NATIVO ? `<button class="bt chiaro" id="staff">${T('Sei dello staff? Apri la lista', 'Are you staff? Open the list')}</button>` : ''}${store.demo ? '' : `<button class="bt quieto" id="esci">${NATIVO ? T("Scollega l'app", 'Unlink the app') : T("Disconnetti l'account", 'Sign out')}</button>`}</div></section>
       ${store.demo ? `<section class="blocco"><h2>${T('Strumenti di prova', 'Trial tools')}</h2><p>${T("Nell'app vera questa parte non c'è.", 'This part is not in the real app.')}</p><div class="pila"><select id="chi-prova" aria-label="${T('Studente di prova', 'Trial student')}"></select>
-        <button class="bt chiaro" id="rete">${demoSenzaRete ? T('Riattiva la rete', 'Go back online') : T("Simula l'assenza di rete", 'Simulate being offline')}</button><button class="bt chiaro" id="vecchio">${T('Simula: fuori da 30 ore', 'Simulate: out for 30 hours')}</button><a class="bt chiaro" href="#staff">${T('Apri la vista dello staff', 'Open the staff view')}</a><button class="bt quieto" id="azzera">${T('Azzera i dati di prova', 'Reset trial data')}</button></div></section>` : ''}`;
+        <button class="bt chiaro" id="rete">${demoSenzaRete ? T('Riattiva la rete', 'Go back online') : T("Simula l'assenza di rete", 'Simulate being offline')}</button><button class="bt chiaro" id="vecchio">${T('Simula: fuori da 30 ore', 'Simulate: out for 30 hours')}</button><a class="bt chiaro" href="#staff">${T('Apri la vista dello staff', 'Open the staff view')}</a><a class="bt chiaro" href="#accesso">${T("Vedi l'accesso dello staff", 'See the staff sign-in')}</a><button class="bt quieto" id="azzera">${T('Azzera i dati di prova', 'Reset trial data')}</button></div></section>` : ''}`;
     $('#lin2').onclick = () => cambiaLingua(viewResidente);
     $('#riguida').onclick = guida;
     $('#esci')?.addEventListener('click', async () => { if (await chiedi(T('Per segnare quando esci e rientri dovrai accedere di nuovo. Ti disconnetto?', 'You will have to sign in again to save when you leave and return. Sign out?'), T('Disconnetti', 'Sign out'))) store.logout(); });
