@@ -543,6 +543,7 @@ function demoStore(){
     },
     async rimuovi(id){ const d = all(); delete d[id]; save(d); },
     async loginStaff(){ location.hash = '#staff'; }, async cambiaPassword(){},
+    async cambiaEmail(vecchia, { id, ...rec }){ const d = all(), v = d[vecchia]; delete d[vecchia]; d[id] = { ...v, ...rec }; if (localStorage.getItem(ME) === vecchia) localStorage.setItem(ME, id); save(d); },
     subscribeRichiesta(cb){ const f = () => cb(Number(localStorage.getItem('preziosina_demo_richiesta')) || 0); listeners.add(f); f(); return () => listeners.delete(f); },
     // nella versione di prova qualcuno risponde da solo dopo qualche secondo
     async chiediDove(ancora){ if (!ancora) localStorage.setItem('preziosina_demo_richiesta', Date.now()); emit(); const ids = Object.keys(all()).filter(id => id !== localStorage.getItem(ME));
@@ -604,6 +605,13 @@ async function firebaseStore(cfg){
           resolve({ ...chi, ...ruolo });
         });
       });
+    },
+    // l'email è il nome del documento: si crea quello nuovo e si toglie il vecchio insieme, tenendo stato e ora
+    async cambiaEmail(vecchia, { id, ...rec }, prima){
+      const nuovo = F.doc(db, 'residenti', id), b = F.writeBatch(db);
+      b.set(nuovo, { ...rec, stato: prima.stato, aggiornato: F.serverTimestamp() }); b.delete(F.doc(db, 'residenti', vecchia)); await b.commit();
+      if (prima.aggiornato) await F.updateDoc(nuovo, { aggiornato: F.Timestamp.fromMillis(prima.aggiornato) }).catch(() => {});
+      await pulisciPulsanti(vecchia).catch(() => {});
     },
     subscribeRichiesta(cb){ return F.onSnapshot(F.doc(db, 'richieste', 'ultima'), s => cb(s.exists() ? s.data({ serverTimestamps: 'estimate' }).quando?.toMillis() : 0), e => console.warn('richieste:', e.message)); },
     // transazione: o parte adesso o fallisce, non resta in coda per dopo. Poi lo script di Google manda le notifiche.
@@ -1267,8 +1275,9 @@ function viewStaff(){
     el.querySelector('#ver')?.addEventListener('click', () => { filtro = filtro === 'verifica' ? '' : 'verifica'; adesso(); });
     const vis = L.filter(r => trova(r) && (!filtro || (filtro === 'verifica' ? daVerificare(r) : filtro === 'senza' ? !risposto(r) : (r.stato === 'fuori' ? 'fuori' : 'dentro') === filtro)));
     el.querySelector('.lista').innerHTML = (vis.length
-      ? perPiano(vis, r => `<li><span class="cam">${esc(r.camera)}</span><span class="chi-r"><b>${esc(nomeCompleto(r))}</b><small class="${aperta() && !risposto(r) ? 'segno' : ''}">${quandoR(r)}</small></span>${r.telefono ? `<a class="tel-b" href="${telHref(r.telefono)}" aria-label="Chiama ${esc(nomeCompleto(r))}">${ico(ICO.tel, 21)}</a>` : ''}<span class="etic ${r.stato === 'fuori' ? 'fuori' : 'dentro'}">${r.stato === 'fuori' ? 'Fuori' : 'Dentro'}</span></li>`)
+      ? perPiano(vis, r => `<li><button class="apri" data-m="${esc(r.id)}" aria-label="${esc(nomeCompleto(r))}, stanza ${esc(r.camera)}: vedi e modifica i dati"><span class="cam">${esc(r.camera)}</span><span class="chi-r"><b>${esc(nomeCompleto(r))}</b><small class="${aperta() && !risposto(r) ? 'segno' : ''}">${quandoR(r)}</small></span></button>${r.telefono ? `<a class="tel-b" href="${telHref(r.telefono)}" aria-label="Chiama ${esc(nomeCompleto(r))}">${ico(ICO.tel, 21)}</a>` : ''}<span class="etic ${r.stato === 'fuori' ? 'fuori' : 'dentro'}">${r.stato === 'fuori' ? 'Fuori' : 'Dentro'}</span></li>`)
       : `<p class="vuoto">${!caricato ? 'Carico l\'elenco…' : L.length ? 'Nessuno con questo nome o stanza.' : cache ? 'Nessun dato salvato qui. Collegati a internet.' : 'L\'elenco è vuoto. Caricalo dalla sezione Elenco.'}</p>`);
+    el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => scheda1(b.dataset.m));
   }
 
   /* ---------- Appello ---------- */
@@ -1404,18 +1413,19 @@ function viewStaff(){
     const r = id ? data[id] : {}, d = document.createElement('dialog'); d.className = 'fin persona';
     const c = (k, t, v, x = '') => `<label>${t}<input name="${k}" value="${esc(v ?? '')}" ${x}></label>`;
     d.innerHTML = `<form method="dialog" novalidate><button type="button" class="chiudi" aria-label="Chiudi">${ico(ICO.x)}</button><h2>${id ? 'Modifica i dati' : 'Nuova persona'}</h2>
-      <div class="campi">${c('nome', 'Nome', r.nome, 'maxlength="60"')}${c('cognome', 'Cognome', r.cognome, 'maxlength="60"')}${c('camera', 'Stanza', r.camera, 'maxlength="10"')}${c('piano', 'Piano (0 = terra)', r.piano, 'inputmode="numeric"')}${c('telefono', 'Telefono', r.telefono, 'type="tel" maxlength="30"')}${c('email', 'Email Google', id, `type="email" ${id ? 'disabled' : ''}`)}</div>
-      ${id ? '<small>Per cambiare email, rimuovi la persona e aggiungila di nuovo.</small>' : ''}<p class="err2" role="alert"></p><div><button type="submit">${id ? 'Salva' : 'Aggiungi'}</button>${id ? '<button type="button" class="via">Rimuovi dall\'elenco</button>' : ''}</div></form>`;
+      <div class="campi">${c('nome', 'Nome', r.nome, 'maxlength="60"')}${c('cognome', 'Cognome', r.cognome, 'maxlength="60"')}${c('camera', 'Stanza', r.camera, 'maxlength="10"')}${c('piano', 'Piano (0 = terra)', r.piano, 'inputmode="numeric"')}${c('telefono', 'Telefono', r.telefono, 'type="tel" maxlength="30"')}${c('email', 'Email Google', id, 'type="email" maxlength="120" autocapitalize="none"')}</div>
+      ${id ? '<small>Se correggi l\'email, la persona accede con quella nuova. Se usava già il widget o l\'app Android, deve ricollegarli.</small>' : ''}<p class="err2" role="alert"></p><div><button type="submit">${id ? 'Salva' : 'Aggiungi'}</button>${id ? '<button type="button" class="via">Rimuovi dall\'elenco</button>' : ''}</div></form>`;
     const f = d.querySelector('form'), err = t => d.querySelector('.err2').textContent = t;
     d.querySelector('.chiudi').onclick = () => d.close(); d.onclose = () => d.remove();
     f.onsubmit = async e => { e.preventDefault();
-      const v = k => f.elements[k].value.trim(), mail = id || v('email').toLowerCase(), piano = Number(v('piano').replace(',', '.'));
+      const v = k => f.elements[k].value.trim(), mail = v('email').toLowerCase(), piano = Number(v('piano').replace(',', '.'));
       if (!v('nome') || !v('camera')) return err('Servono almeno nome e stanza.');
       if (v('piano') === '' || !Number.isFinite(piano)) return err('Scrivi il piano come numero, per esempio 2.');
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) return err('Controlla l\'email: è quella con cui la persona accede.');
-      if (!id && data[mail]) return err(`Questa email è già di ${nomeCompleto(data[mail])}, stanza ${data[mail].camera}.`);
+      if (mail !== id && data[mail]) return err(`Questa email è già di ${nomeCompleto(data[mail])}, stanza ${data[mail].camera}.`);
       const b = f.querySelector('[type=submit]'); b.disabled = true;
-      try { await store.importa([{ id: mail, nome: v('nome'), cognome: v('cognome'), camera: v('camera'), piano, telefono: v('telefono') }], false, new Set(Object.keys(data))); d.close(); } catch (x) { b.disabled = false; err('Non salvato: ' + x.message); } };
+      const rec = { id: mail, nome: v('nome'), cognome: v('cognome'), camera: v('camera'), piano, telefono: v('telefono') };
+      try { if (!navigator.onLine && !store.demo) throw new Error('sei senza rete.'); await (id && mail !== id ? store.cambiaEmail(id, rec, data[id] || r) : store.importa([rec], false, new Set(Object.keys(data)))); d.close(); } catch (x) { b.disabled = false; err('Non salvato: ' + x.message); } };
     d.querySelector('.via')?.addEventListener('click', async () => { d.close(); if (await chiedi(`Rimuovo ${nomeCompleto(r)}, stanza ${r.camera}? Non comparirà più nell'appello.`, 'Rimuovi')) store.rimuovi(id).catch(x => avvisa('Non rimosso: ' + x.message)); });
     document.body.append(d); d.showModal();
   }

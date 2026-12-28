@@ -16,7 +16,7 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.10.2' }
-      - run: mkdir -p schermate
+      - run: mkdir -p schermate; echo ${{ github.sha }} > schermate/sha.txt
       - working-directory: t
         run: |
           python3 prepara.py; npm init -y >/dev/null; npm i firebase-tools@14 firebase@11 @firebase/rules-unit-testing@4 playwright >/dev/null 2>&1; npx playwright install --with-deps chromium >/dev/null 2>&1
