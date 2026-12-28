@@ -1,0 +1,1495 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1C6E52">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js" crossorigin>
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js" crossorigin>
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js" crossorigin>
+<link rel="modulepreload" href="config.js">
+<link rel="modulepreload" href="residenza.js">
+<link rel="preload" href="font/gabarito.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="font/figtree.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-title" content="Presenze">
+<title>Preziosina · Presenze</title>
+<meta name="claude:search" content="App presenze per gli studenti di una residenza universitaria. Un pulsante segna Esco o Rientro e una tessera animata attraversa la porta. Per lo staff: chi è dentro adesso, appello guidato con riepilogo per i soccorsi, elenco dei residenti. Dati di prova.">
+<style>
+:root{
+  --verde:#15803d; --verde-bg:#dcfce7;
+  --rosso:#b91c1c; --rosso-bg:#fee2e2;
+  --giallo:#92400e; --giallo-bg:#fef3c7;
+  --grigio:#64748b; --bg:#f1f5f9; --card:#fff; --testo:#0f172a; --bordo:#e2e8f0;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:Figtree,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--testo);-webkit-tap-highlight-color:transparent}
+button{font:inherit;cursor:pointer}
+.codice{border:1px solid #e2e8f0;border-radius:10px;overflow:hidden}
+.codice-h{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#f8fafc;padding:6px 6px 6px 10px;font-size:12px;font-weight:700;color:#475569}
+.codice pre{margin:0;padding:10px;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-all;color:#0f172a;max-height:140px;overflow:auto}
+.copia{border:none;background:#0f172a;color:#fff;border-radius:7px;padding:6px 10px;font-weight:700;font-size:12px}
+
+.login{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;min-height:80vh;padding:24px;text-align:center}
+.login-t{width:170px;height:170px}.login-t svg{width:100%;height:100%}
+.login h2{margin:0;font-size:24px}
+
+/* ---------- App dello studente ---------- */
+@font-face{font-family:"Gabarito";src:url(font/gabarito.woff2) format("woff2");font-weight:400 900;font-display:swap}
+@font-face{font-family:"Figtree";src:url(font/figtree.woff2) format("woff2");font-weight:300 900;font-display:swap}
+@font-face{font-family:"Figtree";src:url(font/figtree-ext.woff2) format("woff2");font-weight:300 900;font-display:swap;unicode-range:U+0100-02BA,U+1E00-1E9F,U+1EF2-1EFF,U+2C60-2C7F,U+A720-A7FF}
+.st{--v:#1C6E52;--vs:#0D3A2B;--menta:#7FD9B2;--mentina:#E4F5EC;--r:#C2372E;--rs:#8F211C;--rosa:#FBE9E6;--nero:#121212;--gr:#55605B;--riga:#DDE4E0;
+  position:fixed;inset:0;margin:0 auto;max-width:520px;display:flex;flex-direction:column;background:#fff;color:var(--nero);font:16px/1.5 Figtree,system-ui,sans-serif;overflow:hidden}
+.st h1,.st h2,.st h3{font-family:Gabarito,Figtree,system-ui,sans-serif;font-weight:700;line-height:1.1;margin:0;text-wrap:balance}
+.st p{margin:0}
+.st button,.st a{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.st :focus-visible,.fin :focus-visible,.fin:focus-visible{outline:3px solid #2B45C4;outline-offset:3px}
+.vista{flex:1;min-height:0;display:none}
+.vista.on{display:flex;flex-direction:column}
+.vista.scorre{overflow-y:auto;overscroll-behavior:contain}
+.vista.scorre.on{display:block}
+
+/* Stato */
+.palco{position:relative;flex:1;min-height:0;overflow:hidden;background:var(--v);color:#fff;transition:background .5s .3s}
+.palco.fuori{background:var(--r)}
+.testa{position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:calc(12px + env(safe-area-inset-top)) 16px 0}
+.ciao{font-weight:600;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.testa-d{display:flex;gap:8px;flex:none}
+.tondo{min-height:40px;min-width:44px;padding:0 13px;border:0;border-radius:20px;background:rgba(0,0,0,.22);color:#fff;font:600 15px Figtree,sans-serif;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.dico{position:relative;z-index:2;text-align:center;padding:clamp(6px,3.4vh,34px) 20px 0}
+.st .dico h1{font-size:clamp(46px,min(15.8vw,10vh),80px);font-weight:800;letter-spacing:-.02em;line-height:1}
+.quando{margin-top:10px!important;font-size:17px;font-weight:500;min-height:34px;display:flex;align-items:center;justify-content:center;gap:7px}
+.quando svg{flex:none}
+.quando.sosp span{background:#fff;color:var(--nero);border-radius:17px;padding:5px 14px;font-weight:600;font-size:15px;line-height:1.35}
+.scena{position:absolute;left:0;bottom:0;width:100%;height:auto;overflow:visible;display:block}
+.mondo{transform:translateX(-50px)}
+.fuori .mondo{transform:translateX(-400px)}
+.chi{transform:translate(225px,278px)}
+.fuori .chi{transform:translate(615px,278px)}
+.anta{transform:scaleX(.13);transform-origin:432px 0}
+.anima .mondo,.anima .chi{transition:transform 1.25s cubic-bezier(.45,.05,.4,1)}
+.cammina .anta{animation:anta 1.25s ease-in-out}
+.cammina .corpo{animation:passo .312s ease-in-out 4}
+.cammina .g1{animation:gamba .625s ease-in-out 2}
+.cammina .g2{animation:gamba .625s ease-in-out 2 reverse}
+.g1,.g2{transform-box:fill-box;transform-origin:50% 0}
+@keyframes anta{0%{transform:scaleX(.13)}30%,68%{transform:scaleX(1)}100%{transform:scaleX(.13)}}
+@keyframes passo{50%{transform:translateY(-7px) rotate(1.5deg)}}
+@keyframes gamba{0%,100%{transform:rotate(0)}25%{transform:rotate(26deg)}75%{transform:rotate(-26deg)}}
+.agisci{flex:none;padding:14px 16px 12px;background:#fff}
+.avviso{background:var(--rosa);color:#6E1713;border-radius:14px;padding:11px 14px;font-size:15px;line-height:1.4;margin-bottom:12px!important;font-weight:500}
+.avviso.giallo{background:#FFF1CC;color:#5C3D00}
+.avviso button{display:block;width:100%;min-height:46px;margin-top:10px;border:0;border-radius:13px;background:var(--nero);color:#fff;font:700 16px Figtree,sans-serif;cursor:pointer}
+.avviso.calmo{background:var(--mentina);color:var(--vs)}
+.avviso .tenue{background:none;color:inherit;margin-top:2px}
+.azione.due{margin-top:10px}
+.azione[hidden]{display:none}
+.azione{width:100%;min-height:92px;border:0;border-radius:26px;background:var(--r);color:#fff;display:flex;align-items:center;gap:16px;padding:12px 22px;text-align:left;cursor:pointer;transition:transform .12s,background .4s;font-family:inherit}
+.azione:active{transform:scale(.975)}
+.azione.rientro{background:var(--v)}
+.azione svg{flex:none}
+.azione b{display:block;font:800 34px/1.05 Gabarito,sans-serif}
+.azione small{display:block;font-size:15px;font-weight:500;margin-top:3px;line-height:1.3}
+
+.annulla{margin-top:10px;min-height:44px;border:0;border-radius:22px;background:#fff;color:var(--nero);padding:0 20px;font:700 16px Figtree,sans-serif;cursor:pointer}
+.annulla[hidden]{display:none}
+
+/* Barra delle sezioni */
+.barra{flex:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#fff;border-top:1px solid var(--riga);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+.barra button{border:0;background:none;color:var(--gr);font:600 13px/1.2 Figtree,sans-serif;padding:4px 0;min-height:54px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer}
+.barra i{display:grid;place-items:center;width:58px;height:30px;border-radius:15px}
+.barra [aria-current]{color:var(--vs)}
+.barra [aria-current] i{background:var(--menta)}
+
+/* Sezioni */
+.capo{background:var(--v);color:#fff;padding:calc(22px + env(safe-area-inset-top)) 20px 24px}
+.st .capo h1{font-size:36px}
+.capo p{margin-top:8px;font-size:17px;max-width:36ch}
+.blocco{padding:26px 20px 0}
+.vista.scorre>.blocco:last-child{padding-bottom:36px}
+.blocco h2{font-size:24px}
+.blocco h2+p{margin-top:6px;color:var(--gr)}
+.bt{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:52px;border:0;border-radius:16px;background:var(--v);color:#fff;font:700 17px/1.2 Figtree,sans-serif;text-decoration:none;padding:12px 18px;cursor:pointer;text-align:center}
+.bt.rosso{background:var(--r)}
+.bt.chiaro{background:var(--mentina);color:var(--vs)}
+.bt.quieto{background:none;color:var(--rs);min-height:48px}
+.bt:disabled{opacity:.55}
+.coppia{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:12px}
+.sos{display:flex;align-items:center;gap:16px;margin-top:18px;background:var(--r);color:#fff;border-radius:22px;padding:14px 20px;text-decoration:none;min-height:80px}
+.sos b{font:800 46px/1 Gabarito,sans-serif}
+.sos span{font-weight:600;font-size:17px;line-height:1.25}
+.st .detta{color:var(--nero);margin-top:14px!important;padding-left:16px;border-left:4px solid var(--menta);font:600 23px/1.35 Gabarito,sans-serif}
+.manca{font:500 15px/1.4 Figtree,sans-serif;color:var(--gr);margin-top:10px!important}
+.passi2{list-style:none;margin:16px 0 0;padding:0;counter-reset:n}
+.passi2>li{counter-increment:n;display:grid;grid-template-columns:40px minmax(0,1fr);gap:14px;padding:14px 0;border-bottom:1px solid var(--riga)}
+.passi2>li:last-child{border:0;padding-bottom:0}
+.passi2>li::before{content:counter(n);width:40px;height:40px;border-radius:50%;background:var(--vs);color:#fff;font:700 20px/40px Gabarito,sans-serif;text-align:center}
+.passi2 b{display:block;font-size:18px;line-height:1.3;padding-top:7px}
+.passi2 p{color:var(--gr);margin-top:3px}
+.passi2 .bt{margin-top:12px}
+.campo{background:var(--mentina);margin-top:28px;padding:24px 20px 26px}
+.campo h2{font-size:24px}
+.campo ul{margin:12px 0 0;padding-left:20px;display:grid;gap:8px}
+.campo.rosa{background:var(--rosa)}
+.campo p{margin-top:8px}
+.nota{font-size:15px;color:var(--gr)}
+
+/* Widget */
+.anteprima{display:grid;grid-template-columns:112px minmax(0,1fr);margin:20px auto 0;max-width:350px;min-height:122px;background:#fff;color:var(--nero);border-radius:22px;overflow:hidden}
+.lato{background:var(--vs);display:grid;place-items:center;padding:8px}
+.fuori .lato{background:var(--rs)}
+.attenta .lato{background:#7A5200}
+.lato svg{width:100%;height:auto;overflow:visible}
+.dx{padding:12px;display:flex;flex-direction:column}
+.dx b{font:700 19px/1.2 Gabarito,sans-serif}
+.dx small{font-size:14px;color:var(--gr)}
+.due2{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:auto;padding-top:8px}
+.due2 i{border-radius:12px;font:700 15px/42px Gabarito,sans-serif;text-align:center;background:var(--r);color:#fff}
+.due2 i+i{background:var(--mentina);color:var(--v)}
+.fuori .due2 i{background:var(--rosa);color:var(--r)}
+.fuori .due2 i+i{background:var(--v);color:#fff}
+.riga-sw{width:100%;border:0;background:none;padding:4px 0;display:flex;align-items:center;justify-content:space-between;gap:14px;text-align:left;font:16px/1.4 Figtree,sans-serif;color:var(--nero);cursor:pointer;min-height:56px}
+.riga-sw b{display:block;font:700 24px/1.1 Gabarito,sans-serif}
+.riga-sw small{font-size:16px;color:var(--gr)}
+.riga-sw i{flex:none;width:60px;height:36px;border-radius:18px;background:#8B9892;position:relative;transition:background .2s}
+.riga-sw i::after{content:"";position:absolute;left:4px;top:4px;width:28px;height:28px;border-radius:50%;background:#fff;transition:transform .2s}
+.riga-sw[aria-checked=true] i{background:var(--v)}
+.riga-sw[aria-checked=true] i::after{transform:translateX(24px)}
+.orari{list-style:none;margin:14px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.orari li{background:var(--mentina);color:var(--vs);border-radius:14px;text-align:center;font:700 20px/52px Gabarito,sans-serif}
+.orari.spenti{opacity:.45}
+.scelta{display:grid;grid-template-columns:1fr 1fr;background:#EDF1EF;border-radius:16px;padding:4px}
+.scelta button{border:0;background:none;border-radius:13px;min-height:46px;font:700 16px Figtree,sans-serif;color:var(--gr);cursor:pointer}
+.scelta [aria-pressed=true]{background:var(--vs);color:#fff}
+.st details{border-top:1px solid var(--riga)}
+.st details:last-of-type{border-bottom:1px solid var(--riga)}
+.st summary{list-style:none;cursor:pointer;min-height:56px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:700;font-size:17px;line-height:1.3;padding:10px 0}
+.st summary::-webkit-details-marker{display:none}
+.st summary::after{content:"";flex:none;width:9px;height:9px;border:solid var(--v);border-width:0 2.5px 2.5px 0;transform:rotate(45deg) translate(-3px,-3px);margin-right:6px}
+.st details[open] summary::after{transform:rotate(225deg) translate(-3px,-3px)}
+.st .dentro-det{padding-bottom:18px;display:grid;gap:12px}
+.dentro-det ol{margin:0;padding-left:22px;display:grid;gap:7px}
+.st .codice{border-color:var(--riga);border-radius:12px}
+.st .codice-h{background:var(--mentina);color:var(--vs);font-size:14px}
+.st .copia{background:var(--vs);border-radius:9px;font-size:14px;min-height:40px;padding:0 14px}
+.st .codice pre{max-height:96px;font-size:13px}
+.esito{border-radius:12px;padding:10px 14px;font-weight:600;background:var(--mentina);color:var(--vs)}
+.esito.no{background:var(--rosa);color:#6E1713}
+
+/* Profilo */
+.badge2{position:relative;margin:20px 0 0;background:#fff;color:var(--nero);border-radius:20px;padding:20px 20px 40px;overflow:hidden;display:grid;grid-template-columns:92px minmax(0,1fr);gap:16px;align-items:center}
+.badge2::after{content:"";position:absolute;inset:auto 0 0;height:20px;background:var(--menta)}
+.badge2.fuori::after{background:var(--r)}
+.badge2 .faccia{width:92px;display:block}
+.badge2 b{display:block;font:700 22px/1.15 Gabarito,sans-serif;overflow-wrap:anywhere}
+.badge2 .num{font:800 46px/1 Gabarito,sans-serif;margin-top:6px}
+.badge2 small{font-size:15px;color:var(--gr);display:block}
+.dati{margin:14px 0 0;display:grid}
+.dati div{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--riga)}
+.dati dt{color:var(--gr);flex:none}
+.dati dd{margin:0;font-weight:600;text-align:right;overflow-wrap:anywhere}
+.duecol{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;margin-top:14px}
+.duecol h3{font-size:18px}
+.duecol ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px;line-height:1.35}
+.st select{font:16px Figtree,sans-serif;width:100%;min-height:50px;border:1px solid #9FB0A8;border-radius:14px;padding:0 12px;background:#fff;color:var(--nero)}
+.pila{display:grid;gap:10px;margin-top:14px}
+
+/* Guida e finestre */
+.guida{position:absolute;inset:0;z-index:12;background:var(--v);color:#fff;display:flex;flex-direction:column;padding:calc(16px + env(safe-area-inset-top)) 24px calc(22px + env(safe-area-inset-bottom));overflow-y:auto}
+.guida.p1{background:var(--r)}.guida.p2{background:var(--vs)}
+.guida .fig{flex:1;min-height:190px;display:grid;place-items:center}
+.guida .fig svg{width:min(66%,250px);height:auto;overflow:visible}
+.guida h2{font-size:clamp(32px,9.4vw,42px);font-weight:800}
+.guida p{font-size:19px;line-height:1.45;margin-top:12px;min-height:5.8em}
+.guida .bt{background:#fff;color:var(--nero);min-height:58px;font-size:19px;flex:none}
+.punti{display:flex;gap:8px;margin:14px 0 18px}
+.punti i{width:9px;height:9px;border-radius:5px;background:rgba(255,255,255,.4)}
+.punti .on{width:28px;background:#fff}
+.finti{display:grid;gap:12px;width:100%;max-width:300px}
+.finti span{border-radius:20px;font:800 30px/72px Gabarito,sans-serif;text-align:center;background:var(--r);border:3px solid #fff}
+.finti span+span{background:var(--v)}
+.fin{border:0;border-radius:24px;padding:24px 20px 18px;width:min(92vw,400px);color:#121212;font:17px/1.45 Figtree,system-ui,sans-serif}
+.fin::backdrop{background:rgba(13,58,43,.6)}
+.fin p{margin:0 0 18px;font-weight:600}
+.fin div{display:grid;gap:8px}
+.fin button{min-height:50px;border:0;border-radius:15px;font:700 17px Figtree,sans-serif;background:#1C6E52;color:#fff;cursor:pointer}
+.fin button+button{background:#E4F5EC;color:#0D3A2B}
+
+/* Accesso e "non in elenco" */
+.ingresso{flex:1;display:flex;flex-direction:column;background:var(--v);color:#fff;padding:calc(16px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));overflow-y:auto}
+.ingresso .fig{flex:1;min-height:200px;display:grid;place-items:center}
+.ingresso .fig svg{width:min(66%,250px);height:auto;overflow:visible}
+.ingresso h1{font-size:clamp(36px,10.5vw,46px);font-weight:800}
+.ingresso p{font-size:18px;margin:12px 0 0}
+.ingresso .bt{background:#fff;color:var(--nero);min-height:60px;font-size:19px;margin-top:22px;flex:none}
+.ingresso .bt+p{font-size:15px;text-align:center}
+.demo{flex:none;background:var(--vs);color:#fff;font-size:14px;text-align:center;padding:5px 10px}
+.ingresso .bt.velato{background:var(--vs);color:#fff;margin-top:10px}
+@media (min-width:560px){body.studente{background:#0D3A2B}}
+@media (max-height:640px){.azione{min-height:74px}.azione b{font-size:29px}.agisci{padding-top:10px}.quando{margin-top:4px!important}}
+@media (prefers-reduced-motion:reduce){.st *,.st{animation:none!important;transition:none!important}}
+/* ---------- App dello staff ---------- */
+.st.sf{max-width:none}
+.corpo-sf{flex:1;min-height:0;display:flex;flex-direction:column}
+.corpo-sf .barra{order:9;grid-template-columns:repeat(3,minmax(0,1fr))}
+.capo.scuro{background:var(--vs)}.capo.rosso{background:var(--r)}
+.capo{transition:background .3s}
+.sf .capo>*{max-width:1100px;margin-left:auto;margin-right:auto}
+.sf .capo p{max-width:1100px}
+.capo-r{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.capo-r .tondo{flex:none;min-height:44px}
+.largo{max-width:1140px;margin:0 auto;padding:16px 20px 32px}
+.largo.stretta{max-width:680px}
+.due-n{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+.due-n button{border:3px solid transparent;border-radius:22px;padding:12px 18px;text-align:left;color:#fff;background:var(--v);cursor:pointer;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;min-height:92px}
+.due-n .fuori{background:var(--r)}
+.due-n b{font:800 60px/1 Gabarito,sans-serif}
+.due-n span{font:600 20px/1.1 Figtree,sans-serif}
+.due-n [aria-pressed=true]{border-color:#fff}
+.fascia{display:block;width:100%;background:var(--rosa);color:#6E1713;border:0;border-radius:16px;padding:14px 16px;margin:0 0 14px!important;font:500 16px/1.4 Figtree,sans-serif;text-align:left}
+.st .fascia{color:#6E1713}.st .fascia.rossa{color:#fff}
+.fascia b,.fascia span{display:block}.passi2 .fascia b{font-size:16px;padding:0}.fascia span{margin-top:3px}
+.fascia button{margin-top:10px;min-height:44px;border:0;border-radius:12px;background:#6E1713;color:#fff;font:700 16px Figtree,sans-serif;padding:0 18px;cursor:pointer}
+button.fascia{cursor:pointer}.fascia.rossa{background:var(--r);color:#fff;font-weight:700;font-size:17px}
+.strumenti{display:flex;gap:10px;margin-top:4px}
+.coppia+.strumenti{margin-top:14px}
+.cerca{flex:1;min-width:0;display:flex;align-items:center;gap:10px;border:1.5px solid #8FA199;border-radius:16px;padding:0 14px;min-height:52px;color:var(--gr);background:#fff}
+.cerca[hidden]{display:none}
+.cerca:focus-within{border-color:var(--v);outline:2px solid var(--v)}
+.cerca input{flex:1;min-width:0;border:0;outline:0!important;background:none;font:17px Figtree,sans-serif;color:var(--nero);height:50px;-webkit-appearance:none}
+.bt.stretto{width:auto;flex:none}
+@media (max-width:480px){.bt.stretto span{display:none}}
+.bt.grande{min-height:72px;font:800 24px Gabarito,sans-serif;border-radius:22px;margin:22px 0 14px}
+.piano-t{font-size:19px!important;color:var(--vs);margin:24px 0 4px!important}
+.righe{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));column-gap:36px}
+.righe li{display:flex;align-items:center;gap:12px;min-height:66px;border-bottom:1px solid var(--riga);padding:7px 0}
+.cam{font:700 22px/1 Gabarito,sans-serif;min-width:48px;flex:none}
+.chi-r{flex:1;min-width:0;line-height:1.3;overflow-wrap:anywhere}
+.chi-r b{display:block;font-size:17px;font-weight:600}
+.chi-r small{font-size:15px;color:var(--gr)}
+.chi-r .segno{color:#8F211C;font-weight:600}
+.etic{flex:none;border-radius:12px;padding:5px 11px;font-weight:700;font-size:15px;background:var(--mentina);color:var(--v)}
+.etic.fuori{background:var(--rosa);color:var(--r)}
+.tel-b{flex:none;width:44px;height:44px;display:grid;place-items:center;color:var(--v);border-radius:14px}
+.vuoto,.fatto{padding:28px 0;font-size:17px;color:var(--gr)}
+.fatto p{font:700 24px/1.2 Gabarito,sans-serif;color:var(--nero);margin-bottom:16px}
+.apri{flex:1;min-width:0;display:flex;align-items:center;gap:12px;border:0;background:none;text-align:left;font:16px Figtree,sans-serif;color:inherit;padding:0;min-height:52px;cursor:pointer}
+.fai{flex:none;min-width:104px;min-height:52px;border:0;border-radius:16px;background:var(--vs);color:#fff;font:700 18px Figtree,sans-serif;padding:0 16px;cursor:pointer}
+.fai.verde{background:var(--v)}.fai.chiaro{background:var(--mentina);color:var(--vs);font-size:16px}
+.fai:active{transform:scale(.96)}
+.coppia-r{display:flex;gap:8px;flex:none;margin-left:auto}
+.coppia-r .fai{min-width:78px;padding:0 11px;font-size:17px}
+@media (max-width:350px){#s-appello .righe li{flex-wrap:wrap}#s-appello .apri{flex-basis:100%}}
+/* appello */
+.st .conta{font-size:clamp(34px,9.6vw,46px);font-weight:800}
+.capo.basso{padding-top:calc(14px + env(safe-area-inset-top));padding-bottom:14px}
+.basso .da{margin:0;font-size:16px}
+.basso .avanza{margin-top:8px!important}
+.avanza{height:10px;border-radius:5px;background:rgba(0,0,0,.25);margin-top:14px!important;overflow:hidden}
+.avanza i{display:block;height:100%;background:#fff;border-radius:5px;transition:width .35s}
+.fasi{position:sticky;top:0;z-index:3;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#fff;border-bottom:1px solid var(--riga);padding:0 max(8px,calc((100% - 1116px)/2))}
+.fasi button{border:0;background:none;font:600 16px/1.2 Figtree,sans-serif;color:var(--gr);padding:10px 2px;border-bottom:5px solid transparent;cursor:pointer}
+.fasi b{display:block;font:800 28px/1.05 Gabarito,sans-serif}
+.fasi [aria-selected=true]{color:var(--nero);border-color:var(--r)}
+.domanda h2{font-size:25px}.domanda p{margin:2px 0 10px;font-size:17px;color:var(--gr)}
+#s-appello .piano-t:first-child{margin-top:14px!important}
+.fondo{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--riga);padding:8px 20px}
+.fondo>*{max-width:1100px;margin:0 auto}
+.fondo .bt{background:var(--nero);min-height:52px}
+.ann{background:var(--mentina);color:var(--vs);border-radius:14px;padding:6px 6px 6px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;font-weight:600}
+.ann[hidden]{display:none}
+.ann button{border:0;border-radius:11px;min-height:44px;padding:0 16px;background:var(--vs);color:#fff;font:700 16px Figtree,sans-serif;cursor:pointer}
+.fin.persona{padding:24px 20px 20px;width:min(94vw,460px)}
+.persona h2{font:800 28px/1.1 Gabarito,sans-serif;margin:0 48px 6px 0;overflow-wrap:anywhere}
+.persona h3{font:700 20px/1.2 Gabarito,sans-serif;margin:22px 0 10px}
+.persona p{font-weight:500;margin-bottom:16px}
+.persona a.bt{display:flex;align-items:center;justify-content:center;gap:10px;min-height:58px;border-radius:16px;background:#1C6E52;color:#fff;font:700 18px Figtree,sans-serif;text-decoration:none}
+.persona>div button,.persona button+button{background:#E4F5EC;color:#0D3A2B;min-height:56px;font-size:18px}
+.persona [data-r=no]{background:#FBE9E6;color:#8F211C}
+.fin .chiudi{position:absolute;right:12px;top:12px;width:48px;min-height:48px;background:none;color:#121212;display:grid;place-items:center;padding:0}
+.persona .campi{grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.persona label{font-size:15px;font-weight:600;display:grid;gap:4px}
+.persona label:nth-child(n+5){grid-column:1/-1}
+.persona input{font:17px Figtree,sans-serif;min-height:50px;border:1.5px solid #8FA199;border-radius:13px;padding:0 12px;width:100%;min-width:0}
+.persona input:disabled{background:#EDF1EF;color:#55605B}
+.persona .err2{color:#8F211C;margin:12px 0;font-weight:600}
+.persona [type=submit]{background:#1C6E52!important;color:#fff!important}
+.persona .via{background:none!important;color:#8F211C!important}
+.sf textarea{width:100%;min-height:120px;margin-top:12px;border:1.5px solid #8FA199;border-radius:14px;padding:12px;font:16px/1.4 Figtree,sans-serif}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+.file:focus-within{outline:3px solid #2B45C4;outline-offset:3px}
+.spunta{display:flex;align-items:center;gap:12px;min-height:52px;font-size:17px;margin-top:6px}
+.spunta input{width:26px;height:26px;accent-color:var(--v);flex:none}
+/* per i soccorsi */
+.rapporto{position:absolute;inset:0;z-index:12;background:var(--nero);color:#fff;overflow-y:auto;padding:calc(14px + env(safe-area-inset-top)) max(22px,calc((100% - 1000px)/2)) 40px}
+.rap-testa{display:flex;justify-content:space-between;margin-bottom:26px}
+.rapporto .tondo{background:#fff;color:var(--nero);min-height:48px;padding:0 20px;font-size:17px}
+.st .rapporto h1{font-size:clamp(40px,11.5vw,72px);font-weight:800}
+.rapporto h1+p,.rapporto h2+p{font-size:20px;margin-top:10px}
+.rapporto h2{font-size:28px;margin-top:40px!important}
+.rapporto .piano-t{color:var(--menta);font-size:26px!important;margin-top:28px!important}
+.rapporto li{border-color:#444;min-height:60px;font-size:22px}
+.rapporto li b{font-weight:600}
+.rapporto .cam{font-size:36px;min-width:84px}
+.foglio{display:none}
+@media (min-width:860px){
+  .corpo-sf{flex-direction:row}
+  .corpo-sf .barra{order:0;width:108px;grid-template-columns:1fr;align-content:start;gap:14px;border:0;border-right:1px solid var(--riga);padding:22px 8px}
+  .corpo-sf .barra button{font-size:15px;min-height:66px}
+  .due-n{max-width:640px!important;margin-left:max(0px,calc((100% - 1100px)/2))!important}
+}
+@media print{
+  @page{margin:13mm}
+  html,body{height:auto;background:#fff!important}
+  body.staff #app,dialog{display:none!important}
+  .foglio{display:block;color:#000;font:12pt/1.35 Figtree,system-ui,sans-serif}
+  .foglio h1{font:700 18pt/1.2 Gabarito,sans-serif;margin:0 0 3pt}
+  .foglio p{margin:0 0 6pt}
+  .foglio .somma{border:2pt solid #000;padding:7pt 10pt;font-size:14pt;font-weight:700;margin:9pt 0}
+  .foglio h2{font:700 16pt/1.2 Gabarito,sans-serif;margin:16pt 0 5pt;break-after:avoid}
+  .foglio table{width:100%;border-collapse:collapse}
+  .foglio th{text-align:left;font-size:10.5pt;border-bottom:1.5pt solid #000;padding:3pt 6pt}
+  .foglio td{border-bottom:.5pt solid #888;padding:4pt 6pt;vertical-align:top}
+  .foglio td:nth-child(-n+2),.foglio th:nth-child(-n+2){width:13%}.foglio td:last-child{width:34%}
+  .foglio tr{break-inside:avoid}
+  .foglio .cerca-r td{border:solid #000;border-width:1.2pt 0}
+}
+
+/* accesso dello staff */
+.ingresso.scuro{background:var(--vs)}
+.accesso{margin:auto 0;padding:24px 0;display:grid;gap:8px}
+.accesso h1{margin-bottom:0}.accesso h1+p{margin:0 0 14px}
+.accesso label{font-weight:600;font-size:17px;margin-top:8px}
+.accesso input{width:100%;min-height:58px;border:0;border-radius:16px;padding:0 16px;font:19px Figtree,sans-serif;color:var(--nero);background:#fff}
+.pw{position:relative;display:block}
+.pw input{padding-right:104px!important;width:100%}
+.pw button{position:absolute!important;right:5px;top:50%;transform:translateY(-50%);width:auto!important;min-height:44px!important;padding:0 12px!important;border:0;border-radius:12px;background:#E4F5EC!important;color:#0D3A2B!important;font:700 15px Figtree,sans-serif!important;cursor:pointer}
+.accesso .err3{min-height:24px;margin:6px 0 0;font-weight:700;font-size:17px}
+.accesso .bt{margin-top:4px}
+.ingresso .bt.velato2{background:none;border:2px solid rgba(255,255,255,.6);color:#fff}
+.accesso .nota2{font-size:15px;margin-top:10px}
+.codice-u{font:700 20px/1.4 Figtree,sans-serif!important;overflow-wrap:anywhere;user-select:all;background:rgba(0,0,0,.25);border-radius:12px;padding:12px 14px}
+.persona .campi.una{grid-template-columns:1fr}
+
+/* richiesta "dove siete?" */
+.chiama{margin-bottom:14px}.chiama .fascia{margin-bottom:10px!important}
+.richiesta{background:var(--vs);color:#fff;border-radius:22px;padding:18px}
+.st .richiesta h2{color:#fff;font-size:26px;margin:0}.st .richiesta p{color:#fff;margin:4px 0 0;font-size:17px}
+.st .richiesta .nota-r{color:#FFD36B;font-weight:600;margin-top:12px}
+.richiesta .avanza i{background:var(--menta,#7FD9B2)}
+.tasti-r{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.tasti-r button{min-height:48px;border:2px solid #fff;border-radius:14px;background:#fff;color:var(--vs);font:700 16px Figtree,sans-serif;padding:0 16px;cursor:pointer}
+.tasti-r .vuoto-b{background:none;color:#fff}
+@media (min-width:700px){#dove{width:auto}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script type="module">
+/* =====================================================================
+   CONFIGURAZIONE
+   La configurazione Firebase sta nel file config.js (accanto a questo).
+   Se config.js manca o contiene null, l'app parte in modalità DEMO.
+   Così index.html si può aggiornare senza toccare la configurazione.
+   ===================================================================== */
+let FIREBASE_CONFIG = null;
+let NOTIFICHE = { invio: '' };   // si compila in notifiche.js
+let RESIDENZA = { nome: 'Residenza Universitaria Preziosina', indirizzo: '', puntoRaccolta: '', puntoRaccoltaEn: '', telefonoReception: '' };   // si compila in residenza.js
+
+// Pulsanti rapidi "Esco" / "Rientro": index.html?set=fuori | ?set=dentro
+// (widget Comandi su iPhone, scorciatoie dell'icona su Android)
+const qs = new URLSearchParams(location.search);
+let pendingSet = ['fuori', 'dentro'].includes(qs.get('set')) ? qs.get('set') : null;
+const clearSetParam = () => { pendingSet = null; history.replaceState(null, '', location.pathname + location.hash); };
+
+const ORE_DA_VERIFICARE = 24;   // FUORI da più di N ore -> segnalato allo staff come "da verificare"
+const FIREBASE_VER = '10.12.2';
+const CSV_MODELLO = 'NOME;COGNOME;STANZA;PIANO;CONTATTO;EMAIL\nMario;Rossi;101;1;+39 333 1234567;mario.rossi@gmail.com\n';
+
+/* ---------- utilità ---------- */
+const $ = s => document.querySelector(s);
+const app = $('#app');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const oreDa = ts => ts ? (Date.now() - ts) / 36e5 : null;
+const soloOra = ts => ts ? new Date(ts).toLocaleTimeString('it-IT', {hour:'2-digit', minute:'2-digit'}) : '—';
+const nomeCompleto = r => `${r.nome ?? ''} ${r.cognome ?? ''}`.trim();
+const ordina = (a, b) => (Number(a.piano) - Number(b.piano))
+  || String(a.camera).localeCompare(String(b.camera), 'it', {numeric:true})
+  || String(a.cognome ?? '').localeCompare(String(b.cognome ?? ''))
+  || String(a.nome).localeCompare(String(b.nome));
+const daVerificare = r => r.stato === 'fuori' && oreDa(r.aggiornato) > ORE_DA_VERIFICARE;
+/* ---------- import CSV ---------- */
+function parseCSV(text){
+  text = text.replace(/^﻿/, '');
+  const first = text.split(/\r?\n/)[0] || '';
+  const sep = (first.match(/;/g) || []).length >= (first.match(/,/g) || []).length ? ';' : ',';
+  const rows = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < text.length; i++){
+    const c = text[i];
+    if (q){ if (c === '"'){ if (text[i + 1] === '"'){ cur += '"'; i++; } else q = false; } else cur += c; }
+    else if (c === '"') q = true;
+    else if (c === sep){ row.push(cur); cur = ''; }
+    else if (c === '\n' || c === '\r'){ if (c === '\r' && text[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; }
+    else cur += c;
+  }
+  if (cur !== '' || row.length){ row.push(cur); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim() !== ''));
+}
+function leggiElenco(text){
+  const rows = parseCSV(text);
+  if (rows.length < 2) throw new Error('Il file è vuoto o ha solo l\'intestazione.');
+  const head = rows[0].map(h => h.trim().toLowerCase());
+  const idx = nomi => head.findIndex(h => nomi.includes(h));
+  const col = { nome: idx(['nome']), cognome: idx(['cognome']), camera: idx(['stanza','camera']), piano: idx(['piano']),
+                telefono: idx(['contatto','telefono','cellulare']), email: idx(['email','e-mail','mail']) };
+  const mancanti = ['nome','cognome','camera','piano','email'].filter(k => col[k] < 0);
+  if (mancanti.length) throw new Error('Colonne mancanti: ' + mancanti.map(k => k === 'camera' ? 'STANZA' : k.toUpperCase()).join(', '));
+  const out = [], errori = [], visti = new Set();
+  rows.slice(1).forEach((r, i) => {
+    const g = k => col[k] >= 0 ? String(r[col[k]] ?? '').trim() : '';
+    const email = g('email').toLowerCase();
+    const rec = { nome: g('nome'), cognome: g('cognome'), camera: g('camera'), piano: Number(g('piano').replace(',', '.')), telefono: g('telefono') };
+    const n = i + 2;
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) errori.push(`Riga ${n}: email mancante o non valida`);
+    else if (visti.has(email)) errori.push(`Riga ${n}: email ${email} ripetuta`);
+    else if (!rec.nome || !rec.camera || g('piano') === '' || !Number.isFinite(rec.piano)) errori.push(`Riga ${n}: mancano nome, stanza o piano`);
+    else { visti.add(email); out.push({ id: email, ...rec }); }
+  });
+  return { elenco: out, errori };
+}
+
+/* ---------- stato effettivo: il più recente tra app e pulsante del telefono ---------- */
+function unisci(r, p){
+  if (p && p.aggiornato && (!r.aggiornato || p.aggiornato > r.aggiornato)) return { ...r, stato: p.stato, aggiornato: p.aggiornato, via: 'pulsante' };
+  return r;
+}
+function richiestaPulsante(codice, stato){
+  const pid = store.projectId;
+  const url = `https://firestore.googleapis.com/v1/projects/${pid}/databases/(default)/documents:commit?key=${store.apiKey}`;
+  const body = JSON.stringify({ writes: [{
+    update: { name: `projects/${pid}/databases/(default)/documents/pulsanti/${codice}`, fields: { stato: { stringValue: stato } } },
+    updateMask: { fieldPaths: ['stato'] },
+    updateTransforms: [{ fieldPath: 'aggiornato', setToServerValue: 'REQUEST_TIME' }],
+    currentDocument: { exists: true }
+  }] });
+  return { url, body, curl: `curl -X POST '${url}' -H 'Content-Type: application/json' -d '${body}'` };
+}
+function codiceCasuale(){
+  const c = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789', a = new Uint8Array(28);
+  crypto.getRandomValues(a);
+  return Array.from(a, x => c[x % c.length]).join('');
+}
+
+/* =====================================================================
+   STORE DEMO (localStorage, tempo reale tra schede dello stesso browser)
+   ===================================================================== */
+function demoStore(){
+  const KEY = 'preziosina_demo_v2', ME = 'preziosina_demo_me2', PK = 'preziosina_demo_puls';
+  const listeners = new Set();
+  const puls = () => { try { return JSON.parse(localStorage.getItem(PK)) || {}; } catch { return {}; } };
+  function seed(){
+    const persone = [['Giulia','Rossi'],['Marco','Bianchi'],['Sara','Longo'],['Luca','Ferri'],['Chiara','Moretti'],['Ahmed','Karim'],['Elena','Pace'],
+      ['Davide','Conti'],['Yuki','Tanaka'],['Francesca','De Luca'],['Omar','Saleh'],['Martina','Gallo'],['Paolo','Villa'],['Ines','Alves'],
+      ['Tommaso','Neri'],['Li','Wei'],['Anna','Zanetti'],['Karim','Essaid'],['Sofia','Quarta'],['Matteo','Orlando']];
+    const now = Date.now(), d = {};
+    persone.forEach(([nome, cognome], i) => {
+      const piano = 1 + Math.floor(i / 5);
+      d[`${nome}.${cognome}`.toLowerCase().replace(/\s/g, '') + '@gmail.com'] = {
+        nome, cognome, piano, camera: String(piano * 100 + 1 + (i % 5)),
+        telefono: i % 2 ? '' : '+39 333 000 00' + String(i).padStart(2, '0'),
+        stato: i % 3 === 0 ? 'fuori' : 'dentro',
+        aggiornato: now - (i === 3 ? 30 * 36e5 : ((i * 47) % 600) * 6e4)
+      };
+    });
+    localStorage.setItem(KEY, JSON.stringify(d));
+    return d;
+  }
+  const all = () => { try { return JSON.parse(localStorage.getItem(KEY)) || seed(); } catch { return seed(); } };
+  const emit = () => { const d = all(); listeners.forEach(f => f(d, false)); };
+  const save = d => { localStorage.setItem(KEY, JSON.stringify(d)); emit(); };
+  window.addEventListener('storage', e => { if (e.key === KEY || e.key === ME || e.key === PK) emit(); });
+  return {
+    demo: true,
+    async init(){ all(); return {}; },
+    myId: () => localStorage.getItem(ME),
+    setMyId(id){ id ? localStorage.setItem(ME, id) : localStorage.removeItem(ME); emit(); },
+    subscribeAll(cb){
+      const f = d => { const P = puls(), b = {}; for (const p of Object.values(P)) if (!b[p.email] || p.aggiornato > b[p.email].aggiornato) b[p.email] = p;
+        const out = {}; for (const [id, r] of Object.entries(d)) out[id] = unisci(r, b[id]); cb(out, false); };
+      listeners.add(f); f(all()); return () => listeners.delete(f); },
+    subscribeMine(cb){
+      const f = d => { const me = d[localStorage.getItem(ME)]; if (!me) return cb(null);
+        const lista = Object.entries(puls()).filter(([, p]) => p.email === localStorage.getItem(ME)).map(([id, p]) => ({ id, ...p }));
+        const best = lista.slice().sort((a, b) => b.aggiornato - a.aggiornato)[0];
+        cb(unisci(me, best), undefined, lista); };
+      listeners.add(f); f(all()); return () => listeners.delete(f); },
+    projectId: 'DEMO', apiKey: 'DEMO',
+    async creaPulsante(stato, vecchi){ const P = puls(); (vecchi || []).forEach(v => delete P[v.id]); const c = codiceCasuale();
+      P[c] = { email: localStorage.getItem(ME), stato, aggiornato: Date.now() }; localStorage.setItem(PK, JSON.stringify(P)); emit(); return c; },
+    async eliminaPulsante(id){ const P = puls(); delete P[id]; localStorage.setItem(PK, JSON.stringify(P)); emit(); },
+    async provaPulsante(codice, stato){ const P = puls(); if (!P[codice]) throw new Error('pulsante inesistente');
+      P[codice].stato = stato; P[codice].aggiornato = Date.now(); localStorage.setItem(PK, JSON.stringify(P)); emit(); },
+    setStato(id, stato){ const d = all(); if (!d[id]) return; d[id].stato = stato; d[id].aggiornato = Date.now(); save(d); },
+    async importa(elenco, rimuoviMancanti){
+      const d = all(), nuovi = new Set(elenco.map(r => r.id));
+      for (const { id, ...rec } of elenco) d[id] = d[id] ? { ...d[id], ...rec } : { ...rec, stato: 'dentro', aggiornato: Date.now() };
+      if (rimuoviMancanti) for (const id of Object.keys(d)) if (!nuovi.has(id)) delete d[id];
+      save(d);
+    },
+    async rimuovi(id){ const d = all(); delete d[id]; save(d); },
+    async loginStaff(){ location.hash = '#staff'; }, async cambiaPassword(){},
+    subscribeRichiesta(cb){ const f = () => cb(Number(localStorage.getItem('preziosina_demo_richiesta')) || 0); listeners.add(f); f(); return () => listeners.delete(f); },
+    // nella versione di prova qualcuno risponde da solo dopo qualche secondo
+    async chiediDove(ancora){ if (!ancora) localStorage.setItem('preziosina_demo_richiesta', Date.now()); emit(); const ids = Object.keys(all()).filter(id => id !== localStorage.getItem(ME));
+      ids.forEach((id, i) => { if (i % 5 !== (ancora ? 9 : 3)) setTimeout(() => { const d = all(); if (d[id]) { d[id].aggiornato = Date.now(); save(d); } }, 900 + i * 450); }); return {}; },
+    demoVecchio(){ const d = all(), id = localStorage.getItem(ME); d[id].stato = 'fuori'; d[id].aggiornato = Date.now() - 30 * 36e5; const P = puls(); Object.values(P).forEach(p => p.aggiornato = 1); localStorage.setItem(PK, JSON.stringify(P)); save(d); },
+    resetDemo(){ localStorage.removeItem(KEY); localStorage.removeItem(ME); localStorage.removeItem(PK); localStorage.removeItem(APP_KEY); localStorage.removeItem('preziosina_guida'); localStorage.removeItem('preziosina_demo_richiesta'); location.reload(); }
+  };
+}
+
+/* =====================================================================
+   STORE FIREBASE (Firestore in tempo reale + cache offline)
+   Documenti: residenti/{email}, staff/{email}
+   ===================================================================== */
+async function firebaseStore(cfg){
+  const B = `https://www.gstatic.com/firebasejs/${FIREBASE_VER}/`;
+  const [{ initializeApp }, A, F] = await Promise.all([import(B + 'firebase-app.js'), import(B + 'firebase-auth.js'), import(B + 'firebase-firestore.js')]);
+  const fapp = initializeApp(cfg);
+  const auth = A.getAuth(fapp);
+  const db = F.initializeFirestore(fapp, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) });
+  let email = null, uid = null, conPassword = false;
+  const toObj = s => {
+    const d = s.data({ serverTimestamps: 'estimate' });
+    return { ...d, aggiornato: d.aggiornato?.toMillis ? d.aggiornato.toMillis() : null, _pending: s.metadata.hasPendingWrites };
+  };
+  const ruoloKey = () => 'preziosina_ruolo_' + email;
+  async function leggiRuolo(){
+    if (conPassword) {                       // account con password: è staff solo se la console ha creato staff/{UID}
+      const s = await F.getDocFromServer(F.doc(db, 'staff', uid)), ruolo = { role: s.exists() ? 'staff' : 'nessuno', isResident: false };
+      localStorage.setItem(ruoloKey(), JSON.stringify(ruolo)); return ruolo;
+    }
+    const [s, r] = await Promise.all([F.getDoc(F.doc(db, 'staff', email)), F.getDoc(F.doc(db, 'residenti', email))]);
+    const ruolo = { role: s.exists() ? 'staff' : 'residente', isResident: r.exists() };
+    localStorage.setItem(ruoloKey(), JSON.stringify(ruolo));
+    return ruolo;
+  }
+  // pulsanti/{codice}: il più recente per ogni email
+  const migliori = P => { const b = {}; for (const p of Object.values(P)) if (p.email && (!b[p.email] || (p.aggiornato || 0) > (b[p.email].aggiornato || 0))) b[p.email] = p; return b; };
+  async function pulisciPulsanti(mail){
+    await F.deleteDoc(F.doc(db, 'avvisi', mail)).catch(() => {});
+    const qs = await F.getDocs(F.query(F.collection(db, 'pulsanti'), F.where('email', '==', mail)));
+    await Promise.all(qs.docs.map(d => F.deleteDoc(d.ref)));
+  }
+  return {
+    demo: false,
+    projectId: cfg.projectId,
+    apiKey: cfg.apiKey,
+    init(){
+      return new Promise(resolve => {
+        const stop = A.onAuthStateChanged(auth, async u => {
+          stop();
+          if (!u) return resolve({ user: null });
+          email = (u.email || '').toLowerCase(); uid = u.uid;
+          conPassword = u.providerData.length > 0 && u.providerData.every(p => p.providerId === 'password');
+          const chi = { user: u, email, uid, password: conPassword };
+          const cache = localStorage.getItem(ruoloKey());
+          if (cache) return resolve({ ...chi, ...JSON.parse(cache) });   // avvio immediato con l'ultimo ruolo noto
+          let ruolo;
+          try { ruolo = await leggiRuolo(); } catch { ruolo = conPassword ? { role: 'staff', isResident: false } : { role: 'residente', isResident: true }; }   // senza permessi le regole bloccano comunque i dati
+          resolve({ ...chi, ...ruolo });
+        });
+      });
+    },
+    subscribeRichiesta(cb){ return F.onSnapshot(F.doc(db, 'richieste', 'ultima'), s => cb(s.exists() ? s.data({ serverTimestamps: 'estimate' }).quando?.toMillis() : 0), e => console.warn('richieste:', e.message)); },
+    // transazione: o parte adesso o fallisce, non resta in coda per dopo. Poi lo script di Google manda le notifiche.
+    async chiediDove(ancora){
+      if (!ancora) await F.runTransaction(db, async t => { t.set(F.doc(db, 'richieste', 'ultima'), { quando: F.serverTimestamp() }); });
+      if (!NOTIFICHE.invio) return { testo: 'Richiesta registrata, ma le notifiche non sono ancora attive: la vede solo chi apre l\'app.' };
+      try {
+        const r = await (await fetch(NOTIFICHE.invio, { method: 'POST', body: JSON.stringify({ token: await auth.currentUser.getIdToken() }), signal: AbortSignal.timeout(40000) })).json();
+        return r.ok ? { testo: r.avviso || '' } : { testo: 'Le notifiche non sono partite: ' + r.errore };
+      } catch { return { testo: 'Non so se le notifiche sono partite. Controlla la rete e tocca «Ricordalo a chi manca».' }; }
+    },
+    pushAttivo: !!NOTIFICHE.invio,
+    // iPhone con il sito aggiunto alla Home: permesso, poi il codice del telefono in avvisi/{email}
+    async attivaPush(){
+      if (Notification.permission !== 'granted' && await Notification.requestPermission() !== 'granted') return false;
+      const M = await import(B + 'firebase-messaging.js'), token = await M.getToken(M.getMessaging(fapp), { serviceWorkerRegistration: await navigator.serviceWorker.ready });
+      await F.setDoc(F.doc(db, 'avvisi', email), { token, aggiornato: F.serverTimestamp() }); return true;
+    },
+    // controllo del ruolo in background (es. appena aggiunto allo staff)
+    async aggiornaRuolo(){ try { return await leggiRuolo(); } catch { return null; } },
+    async login(){
+      const p = new A.GoogleAuthProvider();
+      p.setCustomParameters({ prompt: 'select_account' });
+      try { await A.signInWithPopup(auth, p); location.reload(); }
+      catch { await A.signInWithRedirect(auth, p); }
+    },
+    async loginStaff(mail, pw){ await A.signInWithEmailAndPassword(auth, mail, pw); location.hash = '#staff'; location.reload(); },
+    async cambiaPassword(vecchia, nuova){ const u = auth.currentUser; await A.reauthenticateWithCredential(u, A.EmailAuthProvider.credential(u.email, vecchia)); await A.updatePassword(u, nuova); },
+    async logout(){ localStorage.removeItem(ruoloKey()); if (IPHONE && !conPassword) await Promise.race([F.deleteDoc(F.doc(db, 'avvisi', email)).catch(() => {}), new Promise(r => setTimeout(r, 2000))]); await A.signOut(auth); location.reload(); },
+    myId: () => email,
+    subscribeMine(cb){
+      let me, P = {}, pronto = false;
+      const emit = () => {
+        if (!pronto) return;
+        if (!me) return cb(null);
+        cb(unisci(me, migliori(P)[email]), undefined, Object.entries(P).map(([id, p]) => ({ id, ...p })));
+      };
+      const u1 = F.onSnapshot(F.doc(db, 'residenti', email), { includeMetadataChanges: true }, s => {
+        if (!s.exists() && s.metadata.fromCache && navigator.onLine) return; // aspetta il server prima di dire "non sei in elenco"
+        me = s.exists() ? toObj(s) : null; pronto = true; emit();
+      }, e => cb(null, e));
+      const u2 = F.onSnapshot(F.query(F.collection(db, 'pulsanti'), F.where('email', '==', email)), qs => {
+        P = {}; qs.forEach(s => P[s.id] = toObj(s)); emit();
+      }, e => console.warn('pulsanti:', e.message));
+      return () => { u1(); u2(); };
+    },
+    subscribeAll(cb){
+      let R = {}, P = {}, cache = false, arrivato = false;   // mai mostrare numeri prima che arrivi l'elenco
+      const emit = () => { if (!arrivato) return; const b = migliori(P), d = {}; for (const [id, r] of Object.entries(R)) d[id] = unisci(r, b[id]); cb(d, cache); };
+      const u1 = F.onSnapshot(F.collection(db, 'residenti'), { includeMetadataChanges: true }, qs => {
+        R = {}; qs.forEach(s => R[s.id] = toObj(s)); cache = qs.metadata.fromCache; arrivato = true; emit();
+      }, err => { console.error(err); arrivato = false; cb({}, false, err); });
+      const u2 = F.onSnapshot(F.collection(db, 'pulsanti'), qs => { P = {}; qs.forEach(s => P[s.id] = toObj(s)); emit(); },
+        e => console.warn('pulsanti:', e.message));
+      return () => { u1(); u2(); };
+    },
+    // niente "await": con la cache offline il cambio è subito visibile e parte appena c'è rete
+    setStato(id, stato){ F.updateDoc(F.doc(db, 'residenti', id), { stato, aggiornato: F.serverTimestamp() }).catch(e => { console.error(e); alert('Errore: ' + e.message); }); },
+    async creaPulsante(stato, vecchi){
+      await Promise.all((vecchi || []).map(p => F.deleteDoc(F.doc(db, 'pulsanti', p.id)).catch(() => {})));
+      const codice = codiceCasuale();
+      await F.setDoc(F.doc(db, 'pulsanti', codice), { email, stato, aggiornato: F.serverTimestamp() });
+      return codice;
+    },
+    async eliminaPulsante(id){ await F.deleteDoc(F.doc(db, 'pulsanti', id)); },
+    async provaPulsante(codice, stato){
+      const r = richiestaPulsante(codice, stato);
+      const res = await fetch(r.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: r.body });
+      if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + (await res.text()).slice(0, 200));
+    },
+    async importa(elenco, rimuoviMancanti, esistenti){
+      const ops = [], rimossi = [];
+      const nuovi = new Set(elenco.map(r => r.id));
+      for (const { id, ...rec } of elenco){
+        const ref = F.doc(db, 'residenti', id);
+        ops.push(esistenti.has(id)
+          ? b => b.set(ref, rec, { merge: true })                                            // aggiorna i dati, NON tocca lo stato
+          : b => b.set(ref, { ...rec, stato: 'dentro', aggiornato: F.serverTimestamp() }));    // nuovo residente: parte DENTRO
+      }
+      if (rimuoviMancanti) for (const id of esistenti) if (!nuovi.has(id)) { rimossi.push(id); ops.push(b => b.delete(F.doc(db, 'residenti', id))); }
+      for (let i = 0; i < ops.length; i += 400){
+        const b = F.writeBatch(db);
+        ops.slice(i, i + 400).forEach(f => f(b));
+        await b.commit();
+      }
+      for (const id of rimossi) await pulisciPulsanti(id).catch(() => {});
+    },
+    async rimuovi(id){ await F.deleteDoc(F.doc(db, 'residenti', id)); await pulisciPulsanti(id).catch(() => {}); }
+  };
+}
+
+/* =====================================================================
+   AVVIO E NAVIGAZIONE
+   ===================================================================== */
+const APP_KEY = 'preziosina_appello';
+let store, ctx = {}, cleanup = [];
+const clean = () => { cleanup.forEach(f => { try { f(); } catch {} }); cleanup = []; };
+
+function route(){
+  clean();
+  if (store.demo && location.hash === '#accesso') return viewAccessoStaff();
+  if (store.demo) return (location.hash === '#staff' && !pendingSet) ? viewStaff() : viewResidente();
+  if (!ctx.user) return location.hash === '#staff' ? viewAccessoStaff() : viewLogin();                      // dopo il login la pagina si ricarica e ?set= resta
+  if (ctx.role === 'nessuno') return viewNonAbilitato();
+  if (ctx.role !== 'staff' && location.hash === '#staff') return viewAccessoStaff();
+  if (ctx.role === 'staff'){
+    if (pendingSet && ctx.isResident) return viewResidente();
+    if (pendingSet) clearSetParam();                      // staff non residente: il pulsante rapido non serve
+    return (ctx.isResident && location.hash === '#io') ? viewResidente() : viewStaff();
+  }
+  return viewResidente();
+}
+
+/* =====================================================================
+   APP DELLO STUDENTE
+   Quattro sezioni: Stato, Emergenza, Widget, Profilo. Italiano e inglese.
+   ===================================================================== */
+// Dentro l'app Android il telefono offre l'oggetto Presenze (vedi MainActivity.kt); nella web app non c'è.
+const NATIVO = window.Presenze || null;
+const memoria = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k, v){ try { localStorage.setItem(k, v); } catch {} } };
+let lingua = memoria.get('preziosina_lingua') || ((navigator.language || 'it').toLowerCase().startsWith('it') ? 'it' : 'en');
+const T = (it, en) => lingua === 'it' ? it : en;
+let linguaStudente = lingua, demoSenzaRete = false;   // la vista dello staff resta in italiano
+
+const ico = (d, n = 24) => `<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICO = {
+  stato: '<path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M2 21h20M12.5 12v.5"/>',
+  emergenza: '<path d="M6 17v-5a6 6 0 0 1 12 0v5M4 21h16v-4H4zM12 2v1M3.5 6l1 .7M20.500 6l-1 .7"/>',
+  widget: '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M9.500 13h5M9.500 16.500h5M9.500 7h5v2.500h-5z"/>',
+  profilo: '<rect x="2" y="5" width="20" height="14" rx="3"/><circle cx="8" cy="11" r="2"/><path d="M5 16c.6-1.600 5.400-1.600 6 0M14.500 10H19M14.500 14H18"/>',
+  esco: '<path d="M10 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4M10 12h11M17 8l4 4-4 4"/>',
+  rientro: '<path d="M14 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M3 12h11M10 8l4 4-4 4"/>',
+  ok: '<path d="M5 12.500l4.500 4.500L19 7.500"/>'
+};
+
+/* ---------- La tessera in piedi: disegnata con i piedi sull'origine (0,0) ---------- */
+function personaggio(stato, stanza, attenta = false){
+  const fuori = stato === 'fuori', b = attenta ? '#F5B82E' : fuori ? '#E8604F' : '#7FD9B2', t = attenta ? '#FFF1CC' : fuori ? '#FBE9E6' : '#E4F5EC', E = '#121212';
+  const n = String(stanza ?? '').trim().slice(0, 8) || '–', fs = n.length <= 3 ? 38 : n.length === 4 ? 31 : n.length <= 5 ? 25 : 17;
+  const arto = d => `<path d="${d}" stroke="#fff" stroke-width="8" fill="none" stroke-linecap="round"/>`;
+  const gamba = (k, x) => `<g class="${k}"><path d="M${x} -36V-8" stroke="#fff" stroke-width="8" stroke-linecap="round"/><path d="M${x - 8} -1a9 9 0 0 1 9-10h5a11 11 0 0 1 10 10z" fill="${b}"/></g>`;
+  return `<ellipse cx="0" cy="1" rx="66" ry="7" fill="#000" opacity=".2"/>${gamba('g1', -26)}${gamba('g2', 24)}<g class="corpo">`
+    + arto('M-76 -84Q-94 -76 -91 -56') + arto(fuori ? 'M76 -92Q96 -100 97 -124' : 'M76 -84Q94 -76 91 -56')
+    + `<rect x="-80" y="-136" width="160" height="104" rx="15" fill="#fff"/><path d="M-80 -52H80V-47A15 15 0 0 1 65 -32H-65A15 15 0 0 1 -80 -47Z" fill="${b}"/>`
+    + `<rect x="-69" y="-124" width="54" height="62" rx="13" fill="${t}"/>`
+    + `<ellipse cx="-52" cy="-98" rx="4.600" ry="6" fill="${E}"/><ellipse cx="-32" cy="-98" rx="4.600" ry="6" fill="${E}"/><circle cx="-50.500" cy="-100.500" r="1.700" fill="#fff"/><circle cx="-30.500" cy="-100.500" r="1.700" fill="#fff"/>`
+    + (attenta ? `<path d="M-58 -110q5-4 10-1M-36 -111q5-3 10 1" stroke="${E}" stroke-width="2.600" fill="none" stroke-linecap="round"/><ellipse cx="-42" cy="-79" rx="4" ry="5" fill="${E}"/>` : fuori ? `<path d="M-50 -85h16a8 9 0 0 1-16 0z" fill="${E}"/>` : `<path d="M-50 -84q8 8 16 0" stroke="${E}" stroke-width="3" fill="none" stroke-linecap="round"/>`)
+    + `<text x="33" y="-108" text-anchor="middle" font-family="Figtree,system-ui,sans-serif" font-weight="600" font-size="13" fill="#55605B">${T('Stanza', 'Room')}</text>`
+    + `<text x="33" y="${-84 + fs * .35}" text-anchor="middle" font-family="Gabarito,system-ui,sans-serif" font-weight="800" font-size="${fs}" fill="${E}">${esc(n)}</text></g>`;
+}
+const figura = (stato, stanza) => `<svg viewBox="-104 -142 208 152" role="img" aria-label="${T('La tua tessera', 'Your key card')}">${personaggio(stato, stanza)}</svg>`;
+
+/* ---------- Come appare il widget sulla Home ---------- */
+function anteprimaWidget(me){
+  const f = me.stato === 'fuori';
+  return `<div class="anteprima ${me.attenta ? 'attenta' : f ? 'fuori' : ''}" aria-hidden="true"><span class="lato"><svg viewBox="-104 -142 208 152">${personaggio(f ? 'fuori' : 'dentro', me.camera, me.attenta)}</svg></span><span class="dx"><b>${f ? T('Sei fuori', "You're out") : T('Sei dentro', "You're in")}</b><small>${esc(quandoTesto(me.aggiornato))}</small><span class="due2"><i>${T('Esco', 'Leaving')}</i><i>${T('Rientro', 'Back')}</i></span></span></div>`;
+}
+
+/* ---------- La scena: sezione della residenza, camera a sinistra e strada a destra ---------- */
+function scenaSVG(){
+  const h = new Date().getHours(), notte = h < 7 || h >= 18;
+  const fin = (x, y, w, H, col) => `<rect x="${x}" y="${y}" width="${w}" height="${H}" rx="2" fill="${col}"/>`;
+  const palazzo = (x, y, w, col, luce, n) => { let s = `<rect x="${x}" y="${y}" width="${w}" height="${280 - y}" fill="${col}"/>`;
+    for (let r = 0; r * 26 + y + 14 < 250; r++) for (let k = 0; k < n; k++) s += fin(x + 11 + k * ((w - 10) / n), y + 14 + r * 26, 10, 14, (r * 5 + k * 3) % 4 === 1 ? '#F2A08F' : luce); return s; };
+  return `<svg class="scena" viewBox="0 0 390 300" aria-hidden="true"><g class="mondo">
+    <rect x="-300" y="-900" width="710" height="1180" fill="#1C6E52"/><rect x="-300" y="278" width="710" height="60" fill="#0D3A2B"/>
+    <rect x="66" y="62" width="92" height="104" rx="6" fill="#0D3A2B"/><rect x="73" y="69" width="78" height="90" rx="3" fill="${notte ? '#16513D' : '#7FD9B2'}"/>
+    ${notte ? '<path d="M128 84a16 16 0 1 0 10 27a13 13 0 0 1-10-27z" fill="#E4F5EC"/>' : '<circle cx="128" cy="96" r="13" fill="#fff"/>'}<path d="M112 69v90M73 116h78" stroke="#0D3A2B" stroke-width="5"/>
+    <path d="M292 122h92" stroke="#0D3A2B" stroke-width="7" stroke-linecap="round"/><rect x="300" y="84" width="11" height="35" rx="2" fill="#7FD9B2"/><rect x="313" y="76" width="13" height="43" rx="2" fill="#2F8A69"/><rect x="328" y="88" width="10" height="31" rx="2" fill="#E4F5EC"/><path d="M340 119l12-32 9 3-11 29z" fill="#2F8A69"/>
+    <path d="M52 278v-58a6 6 0 0 1 12 0v22h92a14 14 0 0 1 14 14v22h-12v-12H64v12z" fill="#0D3A2B"/><path d="M64 226h30a8 8 0 0 1 8 8v8H64z" fill="#E4F5EC"/><path d="M104 232h52a14 14 0 0 1 14 14v14H104z" fill="#2F8A69"/>
+    <path d="M350 278l-6-30h34l-6 30z" fill="#7FD9B2"/><path d="M361 248c-2-22-14-30-22-32 0 16 8 28 22 32zM361 248c0-26 10-36 20-40 2 20-6 34-20 40z" fill="#2F8A69"/>
+    <rect x="430" y="-900" width="900" height="1180" fill="#C2372E"/>
+    ${notte ? '<path d="M740 34a22 22 0 1 0 14 37a18 18 0 0 1-14-37z" fill="#FBE9E6"/>' : '<circle cx="742" cy="54" r="19" fill="#FBE9E6"/>'}
+    ${palazzo(470, 128, 74, '#A92C25', '#C2372E', 3)}${palazzo(552, 88, 62, '#9C2721', '#B9342B', 2)}${palazzo(620, 146, 78, '#A92C25', '#C2372E', 3)}${palazzo(706, 108, 130, '#9C2721', '#B9342B', 4)}
+    <rect x="430" y="278" width="900" height="60" fill="#5E1410"/><path d="M430 278h900" stroke="#7A1C17" stroke-width="6"/>
+    <path d="M741 278v-66" stroke="#5E1410" stroke-width="8" stroke-linecap="round"/><circle cx="741" cy="188" r="32" fill="#7A1C17"/><circle cx="722" cy="206" r="19" fill="#7A1C17"/>
+    <path d="M489 278V146q0-14 16-14h10" stroke="#5E1410" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M506 133h24l-5 13h-14z" fill="#FBE9E6"/>
+    <path d="M400 -900h40v958h-40z" fill="#0A2D21"/><path d="M400 84h40v194h-40z" fill="#16513D"/><rect x="396" y="50" width="48" height="36" rx="4" fill="#0A2D21"/><rect x="396" y="276" width="48" height="62" fill="#0A2D21"/>
+    <g class="anta"><rect x="432" y="86" width="60" height="191" rx="3" fill="#E4F5EC"/><circle cx="483" cy="186" r="4.500" fill="#1C6E52"/></g>
+    <g class="chi"></g></g></svg>`;
+}
+
+/* ---------- finestre dell'app (al posto di alert e confirm) ---------- */
+function chiedi(testo, si = T('Conferma', 'Confirm'), no = T('Annulla', 'Cancel')){
+  return new Promise(ok => {
+    const d = document.createElement('dialog'); d.className = 'fin';
+    const p = document.createElement('p'); p.textContent = testo; const g = document.createElement('div');
+    const bott = (t, v) => { const b = document.createElement('button'); b.textContent = t; b.onclick = () => { d.close(); ok(v); }; g.append(b); };
+    bott(si, true); if (no) bott(no, false);
+    d.append(p, g); d.oncancel = () => ok(false); d.onclose = () => d.remove();
+    document.body.append(d); d.showModal();
+  });
+}
+const avvisa = testo => chiedi(testo, T('Ho capito', 'Got it'), null);
+
+function coloreBarra(c, sotto = '#FFFFFF'){ document.querySelector('meta[name=theme-color]').content = c; NATIVO?.barra(c, sotto); }
+function quandoTesto(ts){
+  if (!ts) return '—';
+  const d = new Date(ts), oggi = new Date(), ieri = new Date(); ieri.setDate(oggi.getDate() - 1);
+  const o = d.toLocaleTimeString(T('it-IT', 'en-GB'), { hour: '2-digit', minute: '2-digit' });
+  if (d.toDateString() === oggi.toDateString()) return T(`oggi alle ${o}`, `today at ${o}`);
+  if (d.toDateString() === ieri.toDateString()) return T(`ieri alle ${o}`, `yesterday at ${o}`);
+  const g = d.toLocaleDateString(T('it-IT', 'en-GB'), { weekday: 'long', day: 'numeric', month: 'long' });
+  return T(`${g} alle ${o}`, `${g} at ${o}`);
+}
+function cambiaLingua(poi){ lingua = linguaStudente = lingua === 'it' ? 'en' : 'it'; memoria.set('preziosina_lingua', lingua); NATIVO?.lingua(lingua); document.documentElement.lang = lingua; poi(); }
+const pianoTesto = p => Number(p) === 0 ? T('piano terra', 'ground floor') : T(`piano ${p}`, `floor ${p}`);
+
+/* ---------- Accesso ---------- */
+function viewLogin(){
+  clean(); document.body.classList.add('studente'); coloreBarra('#1C6E52'); document.documentElement.lang = lingua;
+  app.innerHTML = `<div class="st"><main class="ingresso"><div class="testa-d" style="justify-content:space-between"><a class="tondo" href="#staff">${T('Area staff', 'Staff area')}</a><button class="tondo" id="lin">${T('English', 'Italiano')}</button></div>
+    <div class="fig">${figura('dentro', '?')}</div>
+    <h1>${T('Dentro o fuori? Basta un tocco.', 'In or out? One tap.')}</h1>
+    <p>${T("Se c'è un'emergenza, i soccorsi sanno chi cercare nella residenza.", 'In an emergency, rescuers know who to look for in the residence.')}</p>
+    <button class="bt" id="go">${T('Accedi con Google', 'Sign in with Google')}</button>
+    <p>${T("Usa l'account che hai comunicato alla residenza.", 'Use the account you gave to the residence.')}</p></main></div>`;
+  $('#lin').onclick = () => cambiaLingua(viewLogin);
+  $('#go').onclick = () => store.login();
+}
+
+/* ---------- Accesso dello staff: nome utente e password ----------
+   Il nome utente diventa un indirizzo interno (non è una casella vera). Chi scrive un'email intera usa quella. */
+const DOMINIO_STAFF = 'presenze-preziosina.web.app';
+const emailStaff = u => { u = u.trim().toLowerCase(); return u.includes('@') ? u : u.replace(/\s+/g, '.') + '@' + DOMINIO_STAFF; };
+const erroreAccesso = e => ({
+  'auth/too-many-requests': 'Troppi tentativi. Aspetta qualche minuto e riprova.',
+  'auth/network-request-failed': 'Sei senza rete. Per accedere serve internet.',
+  'auth/operation-not-allowed': 'L\'accesso con password non è ancora attivo su Firebase.',
+  'auth/user-disabled': 'Questo account è stato disattivato.',
+  'auth/weak-password': 'La password nuova è troppo semplice.',
+  'auth/password-does-not-meet-requirements': 'La password nuova è troppo semplice.'
+}[e.code] || (/invalid|wrong|not-found/.test(e.code || '') ? 'Nome utente o password sbagliati.' : 'Non riesco ad accedere: ' + e.message));
+const campoPassword = (id, t, ac) => `<label for="${id}">${t}</label><span class="pw"><input id="${id}" type="password" autocomplete="${ac}" autocapitalize="none" spellcheck="false"><button type="button" data-vedi="${id}">Mostra</button></span>`;
+const attivaVedi = el => el.querySelectorAll('[data-vedi]').forEach(b => b.onclick = () => { const i = el.querySelector('#' + b.dataset.vedi), v = i.type === 'password'; i.type = v ? 'text' : 'password'; b.textContent = v ? 'Nascondi' : 'Mostra'; });
+
+function viewAccessoStaff(){
+  clean(); document.body.classList.remove('staff'); document.body.classList.add('studente'); coloreBarra('#0D3A2B'); document.documentElement.lang = 'it';
+  const altro = !store.demo && ctx.user && ctx.email;
+  app.innerHTML = `<div class="st"><main class="ingresso scuro"><div class="testa-d"><a class="tondo" href="#">Indietro</a></div>
+    <form class="accesso" novalidate><h1>Area staff</h1><p>Per la direttrice, la portineria e i volontari.</p>
+      <label for="ut">Nome utente</label><input id="ut" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
+      ${campoPassword('pa', 'Password', 'current-password')}
+      <p class="err3" role="alert"></p><button class="bt" type="submit">Accedi</button>
+      ${altro ? `<p class="nota2">Ora il sito è aperto con ${esc(ctx.email)}. Accedendo qui passi all'account staff. Widget e app Android restano collegati alla tua stanza.</p>` : '<button class="bt velato2" type="button" id="goo">Accedi con Google</button>'}
+      <p class="nota2">Password dimenticata? Chiedi a chi gestisce l'app.</p></form></main></div>`;
+  const f = $('.accesso'), err = t => $('.err3').textContent = t;
+  attivaVedi(f); $('#goo')?.addEventListener('click', () => store.login());
+  f.onsubmit = async e => { e.preventDefault(); const u = $('#ut').value, p = $('#pa').value;
+    if (!u.trim() || !p) return err('Scrivi nome utente e password.');
+    const b = f.querySelector('[type=submit]'); b.disabled = true; b.textContent = 'Accedo…'; err('');
+    try { await store.loginStaff(emailStaff(u), p); } catch (x) { b.disabled = false; b.textContent = 'Accedi'; err(erroreAccesso(x)); } };
+}
+
+/* account con password che nessuno ha ancora abilitato */
+function viewNonAbilitato(){
+  clean(); document.body.classList.add('studente'); coloreBarra('#0D3A2B');
+  app.innerHTML = `<div class="st"><main class="ingresso scuro"><div class="accesso"><h1>Account non abilitato</h1><p>La password è giusta, ma questo account non fa parte dello staff. Chi gestisce l'app deve abilitarlo con questo codice:</p><p class="codice-u">${esc(ctx.uid)}</p><button class="bt" id="out">Esci</button></div></main></div>`;
+  $('#out').onclick = () => store.logout();
+}
+
+/* ---------- App ---------- */
+const DURATA_RICHIESTA = 30 * 60e3;   // per mezz'ora l'app chiede "dove sei?", poi la richiesta scade
+const IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// iPhone riceve notifiche dal sito solo se è stato aggiunto alla Home e aperto da lì. Su Android ci pensa l'app.
+const PUSH_IPHONE = () => !NATIVO && IPHONE && !!navigator.standalone && 'Notification' in window && 'PushManager' in window && !!store.pushAttivo;
+let sezione = 'stato', sistema = /iPhone|iPad|iPod/.test(navigator.userAgent) ? 'ios' : 'android', esitoPulsante = '';
+const LINK_APK = 'https://github.com/SugaK456/presenze-preziosina-android/releases/latest/download/presenze-preziosina.apk';
+function bloccoCodice(titolo, testo){
+  return `<div class="codice"><div class="codice-h"><span>${esc(titolo)}</span><button class="copia" data-t="${esc(testo)}">${T('Copia', 'Copy')}</button></div><pre>${esc(testo)}</pre></div>`;
+}
+
+function viewResidente(){
+  clean(); lingua = linguaStudente; document.body.classList.remove('staff'); document.body.classList.add('studente'); document.documentElement.lang = lingua;
+  if (store.demo && !store.myId()) store.setMyId('francesca.deluca@gmail.com');
+  const voci = [['stato', T('Stato', 'Status')], ['emergenza', T('Emergenza', 'Emergency')], ['widget', 'Widget'], ['profilo', T('Profilo', 'Profile')]];
+  app.innerHTML = `<div class="st">${store.demo ? `<div class="demo">${T('Versione di prova con dati inventati', 'Trial version with made-up data')}</div>` : ''}
+    <main class="vista" id="v-stato"><div class="palco">${scenaSVG()}
+        <div class="testa"><span class="ciao" id="ciao"></span><span class="testa-d">${ctx.role === 'staff' ? `<a class="tondo" href="#">${T('Lista', 'List')}</a>` : ''}<button class="tondo" id="lin" aria-label="${T('Switch to English', "Passa all'italiano")}">${T('EN', 'IT')}</button></span></div>
+        <div class="dico" aria-live="polite"><h1 id="dico"></h1><p class="quando" id="quando"></p><button class="annulla" id="annulla" hidden></button></div></div>
+      <div class="agisci"><div class="avviso" id="avviso" hidden></div><button class="azione" id="sw"></button><button class="azione due" id="sw2" hidden></button></div></main>
+    <main class="vista scorre" id="v-emergenza"></main><main class="vista scorre" id="v-widget"></main><main class="vista scorre" id="v-profilo"></main>
+    <nav class="barra" aria-label="${T('Sezioni', 'Sections')}">${voci.map(([k, t]) => `<button data-v="${k}"><i>${ico(ICO[k])}</i>${t}</button>`).join('')}</nav></div>`;
+  const st = $('.st'), palco = $('.palco');
+  let me = null, chiestaAlle = 0, pulsanti = [], prima = true, statoVisto = null, facciaVista = '', attesaDa = 0, fermo = 0, timerMsg, timerPasso;
+
+  /* sezioni: il tasto Indietro del telefono riporta a Stato */
+  function mostra(k){
+    sezione = k;
+    voci.forEach(([v]) => { $('#v-' + v).classList.toggle('on', v === k); const b = st.querySelector(`[data-v=${v}]`); v === k ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
+    if (!st.querySelector('.guida')) coloreBarra(k === 'stato' && me?.stato === 'fuori' ? '#C2372E' : '#1C6E52');
+  }
+  st.querySelectorAll('[data-v]').forEach(b => b.onclick = () => {
+    const k = b.dataset.v; if (k === sezione) { $('#v-' + k).scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    try { if (sezione === 'stato') history.pushState({ sezione: k }, ''); else if (k === 'stato' && history.state?.sezione) { history.back(); return; } else history.replaceState({ sezione: k }, ''); } catch {}
+    mostra(k); $('#v-' + k).scrollTop = 0;
+  });
+  const indietro = e => mostra(e.state?.sezione || 'stato');
+  addEventListener('popstate', indietro); cleanup.push(() => removeEventListener('popstate', indietro));
+  $('#lin').onclick = () => cambiaLingua(viewResidente);
+
+  function offriAnnulla(f){
+    const b = $('#annulla'); clearTimeout(timerMsg); b.hidden = !f; if (!f) return;
+    b.textContent = T('Ho sbagliato, annulla', 'My mistake, undo'); b.onclick = () => { b.hidden = true; f(); };
+    timerMsg = setTimeout(() => b.hidden = true, 8000);
+  }
+  function registra(nuovo, conAnnulla = true){
+    const vecchio = me.ignoto ? nuovo : me.stato === 'fuori' ? 'fuori' : 'dentro';
+    if (!NATIVO) navigator.vibrate?.(30);
+    store.setStato(store.myId(), nuovo);
+    offriAnnulla(conAnnulla && vecchio !== nuovo ? () => { fermo = 0; registra(vecchio, false); } : null);
+  }
+  $('#sw').onclick = () => { if (!me || Date.now() < fermo) return; fermo = Date.now() + 900; registra(me.ignoto || me.stato === 'fuori' ? 'dentro' : 'fuori'); };
+  $('#sw2').onclick = () => { if (me && Date.now() >= fermo) { fermo = Date.now() + 900; registra('fuori'); } };
+
+  function disegnaStato(){
+    // sul sito la richiesta dello staff arriva dal database; nell'app Android la tiene il telefono
+    if (!NATIVO) me.chiesta = me.attenta = !!chiestaAlle && !me._pending && Date.now() - chiestaAlle < DURATA_RICHIESTA && (me.aggiornato || 0) < chiestaAlle;
+    const fuori = me.stato === 'fuori', stato = fuori ? 'fuori' : 'dentro', chi = $('.chi');
+    const metti = () => { chi.innerHTML = personaggio(stato, me.camera, me.attenta); };
+    const faccia = stato + !!me.attenta + me.camera, nuovaFaccia = faccia !== facciaVista; facciaVista = faccia;
+    palco.classList.toggle('fuori', fuori);
+    if (statoVisto && statoVisto !== stato && sezione === 'stato' && !matchMedia('(prefers-reduced-motion:reduce)').matches) {
+      clearTimeout(timerPasso); palco.classList.add('anima', 'cammina');
+      timerPasso = setTimeout(() => { metti(); timerPasso = setTimeout(() => palco.classList.remove('anima', 'cammina'), 680); }, 620);
+    } else if (statoVisto !== stato || !chi.innerHTML || (nuovaFaccia && !palco.classList.contains('cammina'))) { clearTimeout(timerPasso); palco.classList.remove('anima', 'cammina'); metti(); }
+    statoVisto = stato;
+    $('#ciao').textContent = T('Ciao', 'Hi') + (me.nome ? ' ' + me.nome : '');
+    $('#dico').textContent = me.ignoto ? T('Dove sei?', 'Where are you?') : fuori ? T('Sei fuori', "You're out") : T('Sei dentro', "You're in");
+    const via = me.via === 'pulsante' ? T(', dal widget', ', from the widget') : '';
+    const senza = demoSenzaRete || !navigator.onLine || me.coda;
+    if (me._pending) attesaDa ||= Date.now(); else attesaDa = 0;
+    const lento = attesaDa && Date.now() - attesaDa > 4000, q = $('#quando');
+    q.classList.toggle('sosp', !!(me._pending && (senza || lento)));
+    if (me.ignoto || me.codiceNo) q.textContent = me.ignoto ? T('Segnalo la prima volta', 'Tell us the first time') : T('Non registrato', 'Not saved');
+    else q.innerHTML = me._pending ? ((senza || lento) ? `<span>${T('Sei senza rete. Lo invio appena torna.', 'You are offline. It will be sent once you reconnect.')}</span>` : T('Invio in corso…', 'Sending…'))
+      : `${ico(ICO.ok, 20)}${T('Registrato ', 'Saved ')}${esc(quandoTesto(me.aggiornato))}${via}`;
+    const ore = oreDa(me.aggiornato), av = $('#avviso');
+    let testo = '', bottone = '', fai = null, dopo = null;
+    if (me.codiceNo) { testo = T("Il tuo codice non vale più, quindi lo stato non parte. Ricollega l'app dal sito.", 'Your code is no longer valid, so your status is not sent. Link the app again from the website.'); bottone = T('Apri il sito', 'Open the website'); fai = () => NATIVO.apriSito(); }
+    else if (me.chiesta && !me.ignoto) { testo = T(`La residenza chiede dove sei adesso. Risulti ${fuori ? 'fuori' : 'dentro'}.`, `The residence is asking where you are now. You are marked as ${fuori ? 'out' : 'in'}.`); bottone = fuori ? T('Sì, sono fuori', "Yes, I'm out") : T('Sì, sono dentro', "Yes, I'm in"); fai = () => NATIVO ? NATIVO.conferma() : registra(stato, false); }
+    else if (me.attenta && !me.ignoto) { testo = T(`Controlla che il tuo status sia veritiero. Risulti ${fuori ? 'fuori' : 'dentro'}.`, `Check that your status is true. You are marked as ${fuori ? 'out' : 'in'}.`); bottone = T('Sì, è giusto', "Yes, that's right"); fai = () => NATIVO.conferma(); }
+    else if (fuori && ore >= 48) testo = T(`Risulti fuori da ${Math.floor(ore / 24)} giorni. Se sei già rientrato, tocca Rientro. Se resti via, controlla di aver compilato il registro assenze.`, `You have been out for ${Math.floor(ore / 24)} days. If you are already back, tap I'm back. If you are staying away, check that you filled in the absence register.`);
+    else if (fuori && ore > ORE_DA_VERIFICARE) testo = T(`Risulti fuori da ${Math.floor(ore)} ore. Se sei già rientrato, tocca Rientro.`, `You have been out for ${Math.floor(ore)} hours. If you are already back, tap I'm back.`);
+    else if (NATIVO && !me.ignoto && me.notifiche === false) { testo = T('Le notifiche sono bloccate. Se la residenza chiede dove sei, non te ne accorgi.', 'Notifications are blocked. If the residence asks where you are, you will not notice.'); bottone = T('Consenti', 'Allow'); fai = () => NATIVO.permesso(); }
+    else if (PUSH_IPHONE() && Notification.permission === 'default') { testo = T('Vuoi una notifica quando la residenza chiede dove sei?', 'Do you want a notification when the residence asks where you are?'); bottone = T('Attiva', 'Turn on'); fai = attivaPush; }
+    else if (NATIVO && me.faseAgg === 'scarico') testo = T("Scarico la versione nuova. Alla fine l'app si chiude: riaprila.", 'Downloading the new version. The app closes when it is done: open it again.');
+    else if (NATIVO && !me.ignoto && me.nuova && !me.autoAgg) { testo = T("C'è una versione nuova dell'app.", 'There is a new version of the app.'); bottone = T('Aggiorna', 'Update'); fai = () => NATIVO.aggiornaApp(); }
+    else if (NATIVO && !me.ignoto && me.autoPossibile && !me.autoAgg && !me.nonOra) { testo = T("Vuoi che l'app si aggiorni da sola?", 'Do you want the app to update by itself?'); bottone = T('Attiva', 'Turn on'); fai = () => NATIVO.aggiornaApp(); dopo = () => NATIVO.nonOra(); }
+    av.classList.toggle('calmo', !me.codiceNo && !me.attenta && /versione nuova|new version|aggiorni|by itself|notific/i.test(testo));
+    av.hidden = !testo; av.classList.toggle('giallo', !!me.attenta && !me.codiceNo); av.textContent = testo;
+    if (bottone) { const b = document.createElement('button'); b.textContent = bottone; b.onclick = fai; av.append(b); }
+    if (dopo) { const b = document.createElement('button'); b.className = 'tenue'; b.textContent = T('Non ora', 'Not now'); b.onclick = dopo; av.append(b); }
+    const sw = $('#sw'); sw.classList.toggle('rientro', fuori || !!me.ignoto); $('#sw2').hidden = !me.ignoto;
+    sw.innerHTML = ico(fuori ? ICO.rientro : ICO.esco, 42) + (fuori ? `<span><b>${T('Rientro', "I'm back")}</b><small>${T('Tocca quando torni in residenza', 'Tap when you return to the residence')}</small></span>`
+      : `<span><b>${T('Esco', "I'm leaving")}</b><small>${T('Tocca quando lasci la residenza', 'Tap when you leave the residence')}</small></span>`);
+    if (me.ignoto) { sw.innerHTML = `${ico(ICO.rientro, 36)}<span><b>${T('Sono dentro', "I'm in")}</b></span>`; $('#sw2').innerHTML = `${ico(ICO.esco, 36)}<span><b>${T('Sono fuori', "I'm out")}</b></span>`; }
+    if (sezione === 'stato' && !st.querySelector('.guida')) coloreBarra(fuori ? '#C2372E' : '#1C6E52');
+  }
+
+  function disegnaEmergenza(){
+    const R = RESIDENZA, piano = me.piano != null && me.piano !== '', tel = R.telefonoReception, punto = T(R.puntoRaccolta, R.puntoRaccoltaEn || R.puntoRaccolta);
+    const passi = [
+      [T('Esci subito', 'Leave now'), T('Lascia tutto in stanza e avvisa chi incontri.', 'Leave everything behind and warn the people you meet.')],
+      [T('Chiudi la porta', 'Close the door'), T('Una porta chiusa rallenta il fumo e il fuoco.', 'A closed door slows down smoke and fire.')],
+      [T("Usa le scale, mai l'ascensore", 'Use the stairs, never the lift'), T("Scendi senza correre. L'ascensore può bloccarsi.", 'Walk down without running. The lift can get stuck.')],
+      [T('Vai al punto di raccolta', 'Go to the meeting point'), punto ? esc(punto) : T('Non ancora inserito qui. Chiedi in reception dove si trova.', 'Not added here yet. Ask at reception where it is.')],
+      [T('Fatti contare', 'Get counted'), T('Di\' nome e stanza allo staff. Rientra solo quando te lo dicono.', 'Tell the staff your name and room. Go back in only when they say so.')]];
+    $('#v-emergenza').innerHTML = `<div class="capo"><h1>${T("Se suona l'allarme", 'If the alarm sounds')}</h1><p>${T('Cinque cose da fare, in questo ordine.', 'Five things to do, in this order.')}</p></div>
+      <section class="blocco" style="padding-top:8px"><ol class="passi2" style="margin-top:4px">${passi.map(([a, b]) => `<li><div><b>${a}</b><p>${b}</p></div></li>`).join('')}</ol></section>
+      <section class="campo rosa"><h2>${T('Se non riesci a uscire', "If you can't get out")}</h2><ul>
+        <li>${T('Resta in stanza con la porta chiusa.', 'Stay in your room with the door closed.')}</li>
+        <li>${T('Metti panni, meglio se bagnati, sotto la porta e nelle fessure.', 'Put cloths, wet if possible, under the door and in the gaps.')}</li>
+        <li>${T('Se il fumo entra, apri la finestra e resta lì vicino.', 'If smoke gets in, open the window and stay close to it.')}</li>
+        <li>${T('Chiama il 112 e fatti vedere.', 'Call 112 and make yourself visible.')}</li></ul>
+        <a class="sos" href="tel:112"><b>112</b><span>${T('Chiama i soccorsi', 'Call for help')}</span></a></section>
+      <section class="blocco"><h2>${T('Cosa dire al telefono', 'What to say on the phone')}</h2>
+        <p class="detta">${T(`«Sono alla ${esc(R.nome)}${R.indirizzo ? ', ' + esc(R.indirizzo) : ''}. Mi trovo ${piano ? 'al ' + pianoTesto(esc(me.piano)) + ', ' : 'nella '}stanza ${esc(me.camera)}.»`, `“I am at ${esc(R.nome)}${R.indirizzo ? ', ' + esc(R.indirizzo) : ''}. I am ${piano ? (Number(me.piano) === 0 ? 'on the ground floor' : 'on floor number ' + esc(me.piano)) + ', ' : 'in '}room ${esc(me.camera)}.”`)}</p>
+        ${R.indirizzo ? '' : `<p class="manca">${T("L'indirizzo non è ancora inserito qui. Imparalo: è la prima cosa che ti chiedono.", 'The address has not been added here yet. Learn it: it is the first thing they will ask.')}</p>`}
+        <p style="margin-top:12px">${T('Spiega cosa succede e se ci sono feriti. Non riagganciare per primo.', "Explain what is happening and if anyone is hurt. Don't hang up first.")}</p>
+        ${tel ? `<a class="bt chiaro" style="margin-top:16px" href="tel:${esc(tel.replace(/\s/g, ''))}">${T('Chiama la reception', 'Call reception')}: ${esc(tel)}</a>` : ''}</section>
+      <section class="blocco"><h2>${T('Se in quel momento sei fuori', "If you're out at that moment")}</h2><p>${T('Non entrare nella residenza. Se lo staff ti chiama, rispondi: deve confermare che non sei dentro.', "Don't enter the residence. If the staff call you, answer: they need to confirm you are not inside.")}</p>
+        <p class="nota" style="margin-top:18px">${T('Segui sempre lo staff e il piano di emergenza della residenza.', 'Always follow the staff and the emergency plan of the residence.')}</p></section>`;
+  }
+
+  /* nell'app Android la sezione Widget contiene widget e promemoria */
+  function disegnaTelefono(){
+    const el = $('#v-widget');
+    el.innerHTML = `<div class="capo"><h1>${T('Widget e promemoria', 'Widget and reminders')}</h1><p>${T("Segna quando esci e rientri senza aprire l'app.", 'Mark when you leave and return without opening the app.')}</p>${anteprimaWidget(me)}</div>
+      <section class="blocco"><h2>${me.widget ? T('Il widget è sulla Home', 'The widget is on your Home screen') : T('Metti il widget sulla Home', 'Put the widget on your Home screen')}</h2>
+        <p>${me.widget ? T('Tocca Esco o Rientro da lì: lo stato parte subito.', 'Tap Leaving or Back from there: your status is sent at once.') : T('Un tocco qui sotto, poi conferma.', 'One tap below, then confirm.')}</p>
+        <button class="bt ${me.widget ? 'chiaro' : ''}" id="metti" style="margin-top:14px">${me.widget ? T('Aggiungine un altro', 'Add another one') : T('Aggiungi il widget alla Home', 'Add the widget to the Home screen')}</button></section>
+      <section class="blocco"><button class="riga-sw" id="prom" role="switch" aria-checked="${me.promemoria}"><span><b>${T('Promemoria', 'Reminders')}</b><small>${T("Ti chiede se sei ancora dentro o fuori", 'Asks if you are still in or out')}</small></span><i></i></button>
+        <ul class="orari ${me.promemoria ? '' : 'spenti'}">${me.orari.map(o => `<li>${esc(o)}</li>`).join('')}</ul>
+        ${me.promemoria && !me.notifiche ? `<div class="avviso" style="margin-top:14px">${T('Le notifiche sono bloccate, quindi i promemoria non arrivano.', 'Notifications are blocked, so reminders cannot reach you.')}<button id="permesso">${T('Consenti le notifiche', 'Allow notifications')}</button></div>` : ''}
+        <p style="margin-top:14px">${T('Per un\'ora la tessera diventa gialla. Torna normale appena confermi o cambi stato.', 'For one hour the card turns yellow. It goes back to normal when you confirm or change your status.')}</p></section>
+      <section class="blocco"><details><summary>${T('I promemoria non arrivano?', 'Reminders not arriving?')}</summary><div class="dentro-det"><p>${T("Se arrivano tardi o mai, togli i limiti di batteria all'app nelle impostazioni del telefono.", 'If they arrive late or never, remove the battery limits for this app in your phone settings.')}</p><button class="bt chiaro" id="impo">${T('Apri le impostazioni', 'Open settings')}</button></div></details></section>`;
+    $('#metti').onclick = () => NATIVO.aggiungiWidget();
+    $('#prom').onclick = () => NATIVO.promemoria(!me.promemoria);
+    $('#permesso')?.addEventListener('click', () => NATIVO.permesso());
+    $('#impo').onclick = () => NATIVO.impostazioni();
+  }
+
+  function disegnaWidget(){
+    if (NATIVO) return disegnaTelefono();
+    const el = $('#v-widget'), p = pulsanti.slice().sort((a, b) => (b.aggiornato || 0) - (a.aggiornato || 0))[0], aperti = [...el.querySelectorAll('details')].map(d => d.open);
+    const and = sistema === 'android', fu = p && richiestaPulsante(p.id, 'fuori'), de = p && richiestaPulsante(p.id, 'dentro');
+    const link = p && `preziosina://collega?c=${encodeURIComponent(p.id)}&p=${encodeURIComponent(store.projectId)}&k=${encodeURIComponent(store.apiKey)}&s=${encodeURIComponent(String(me.camera ?? '').trim().slice(0, 8))}&n=${encodeURIComponent(me.nome ?? '')}&g=${encodeURIComponent(me.cognome ?? '')}&f=${encodeURIComponent(me.piano ?? '')}&t=${me.stato === 'fuori' ? 'fuori' : 'dentro'}&a=${me.aggiornato || Date.now()}`;
+    const crea = `<button class="bt" id="crea">${T('Crea il mio codice', 'Create my code')}</button>`;
+    const li = (a, b, c = '') => `<li><div><b>${a}</b><p>${b}</p>${c}</div></li>`;
+    const fuori = me.stato === 'fuori';
+    el.innerHTML = `<div class="capo"><h1>${T('Segnalo dalla Home', 'Do it from your Home screen')}</h1><p>${T("Con il widget tocchi Esco o Rientro senza aprire l'app.", "With the widget you tap I'm leaving or I'm back without opening the app.")}</p>
+        ${anteprimaWidget(me)}</div>
+      <section class="blocco"><div class="scelta"><button data-s="android" aria-pressed="${and}">Android</button><button data-s="ios" aria-pressed="${!and}">iPhone</button></div>
+      ${and ? `<ol class="passi2">
+          ${li(T("Installa l'app Presenze", 'Install the Presenze app'), T('Se Android lo chiede, consenti di installare da questa fonte.', 'If Android asks, allow installing from this source.'), `<a class="bt" href="${LINK_APK}">${T("Scarica l'app", 'Download the app')}</a>`)}
+          ${li(T('Collegala al tuo profilo', 'Link it to your profile'), p ? T("L'app si apre già collegata alla tua stanza.", 'The app opens already linked to your room.') : T('Prima serve un codice personale: lo crei una volta sola.', 'You need a personal code first: you create it only once.'), p ? `<a class="bt" id="collega" href="${esc(link)}">${T("Collega l'app", 'Link the app')}</a>` : crea)}
+          ${li(T('Aggiungi il widget', 'Add the widget'), T("Nell'app apri la sezione Widget e tocca «Aggiungi il widget alla Home».", 'In the app open the Widget section and tap “Add the widget to the Home screen”.'))}</ol>`
+        : `<ol class="passi2">
+          ${li(T("Metti l'app sulla Home", 'Put the app on your Home screen'), T('In Safari tocca Condividi, poi «Aggiungi alla schermata Home». Aprila da lì e attiva le notifiche: ti avvisa se la residenza chiede dove sei.', 'In Safari tap Share, then “Add to Home Screen”. Open it from there and turn on notifications: it alerts you if the residence asks where you are.'))}
+          ${li(T('Vuoi anche il widget? Usa Comandi', 'Want the widget too? Use Shortcuts'), T("Servono circa dieci passaggi, una volta sola. L'app Comandi è già sull'iPhone.", 'It takes about ten steps, only once. The Shortcuts app is already on your iPhone.'), p ? '' : crea)}</ol>`}</section>
+      ${p ? `<section class="blocco">${and ? `<details><summary>${T("«Collega l'app» non apre niente?", '“Link the app” opens nothing?')}</summary><div class="dentro-det"><p>${T("Copia questo link e nell'app tocca «Ho copiato il link».", 'Copy this link, then in the app tap “I copied the link”.')}</p>${bloccoCodice(T('Link di collegamento', 'Link'), link)}</div></details>
+          <details><summary>${T('Alternativa: HTTP Shortcuts', 'Alternative: HTTP Shortcuts')}</summary><div class="dentro-det"><ol><li>${T('Installa HTTP Shortcuts dal Play Store.', 'Install HTTP Shortcuts from the Play Store.')}</li><li>${T('Tocca +, poi «Importa da cURL», e incolla il comando Esco.', 'Tap +, then “Import from cURL”, and paste the Esco command.')}</li><li>${T('Ripeti con Rientro e aggiungi i widget alla Home.', 'Repeat with Rientro and add the widgets to your Home screen.')}</li></ol>${bloccoCodice('Esco', fu.curl)}${bloccoCodice('Rientro', de.curl)}</div></details>`
+        : `<details><summary>${T('Come si fa con Comandi', 'How to do it with Shortcuts')}</summary><div class="dentro-det"><ol>
+            <li>${T("Apri Comandi, tocca + e aggiungi l'azione Testo. Incolla il corpo Esco.", 'Open Shortcuts, tap + and add the Text action. Paste the Esco body.')}</li>
+            <li>${T("Aggiungi «Ottieni contenuto dell'URL» e incolla l'indirizzo.", 'Add “Get Contents of URL” and paste the address.')}</li>
+            <li>${T('Nelle opzioni scegli metodo POST, intestazione Content-Type con valore application/json, corpo File e variabile Testo.', 'In the options choose method POST, header Content-Type with value application/json, body File and the Text variable.')}</li>
+            <li>${T('Chiama il comando Esco. Ripeti con il corpo Rientro.', 'Name the shortcut Esco. Repeat with the Rientro body.')}</li>
+            <li>${T('Tieni premuta la Home, tocca Modifica, Aggiungi widget, Comandi.', 'Hold the Home screen, tap Edit, Add Widget, Shortcuts.')}</li></ol>
+            ${bloccoCodice(T('Indirizzo', 'Address'), fu.url)}${bloccoCodice(T('Corpo Esco', 'Esco body'), fu.body)}${bloccoCodice(T('Corpo Rientro', 'Rientro body'), de.body)}</div></details>`}
+        <details><summary>${T('Prova il codice', 'Test the code')}</summary><div class="dentro-det"><p>${T('La prova cambia davvero il tuo stato. Alla fine rimettilo giusto.', 'The test really changes your status. Set it back when you finish.')}</p><div class="coppia" style="margin:0"><button class="bt rosso" id="provaF">${T('Prova Esco', 'Test Esco')}</button><button class="bt" id="provaD">${T('Prova Rientro', 'Test Rientro')}</button></div><div id="esitoProva">${esitoPulsante}</div></div></details>
+        <details><summary>${T('Qualcuno ha visto il mio codice', 'Someone saw my code')}</summary><div class="dentro-det"><p>${T('Con il codice si può solo cambiare il tuo stato. Creane uno nuovo: il vecchio smette di funzionare.', 'The code can only change your status. Create a new one: the old one stops working.')}</p><button class="bt chiaro" id="rigenera">${T('Crea un codice nuovo', 'Create a new code')}</button><button class="bt quieto" id="elimina">${T('Elimina il codice', 'Delete the code')}</button></div></details></section>` : '<section class="blocco"></section>'}`;
+    const det = el.querySelectorAll('details'); if (aperti.length === det.length) det.forEach((d, i) => d.open = aperti[i]);
+    el.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { sistema = b.dataset.s; el.querySelectorAll('details').forEach(d => d.open = false); disegnaWidget(); });
+    el.querySelectorAll('.copia').forEach(b => b.onclick = async () => {
+      let ok = true;
+      try { await navigator.clipboard.writeText(b.dataset.t); }
+      catch { const ta = document.createElement('textarea'); ta.value = b.dataset.t; document.body.append(ta); ta.select(); ok = document.execCommand('copy'); ta.remove(); }
+      b.textContent = ok ? T('Copiato', 'Copied') : T('Copia a mano', 'Copy by hand'); setTimeout(() => b.textContent = T('Copia', 'Copy'), 1800);
+    });
+    const errore = e => avvisa(T('Non ha funzionato: ', 'It did not work: ') + e.message);
+    const nuovo = () => store.creaPulsante(me.stato || 'dentro', pulsanti);
+    $('#crea')?.addEventListener('click', async ev => { const b = ev.target; b.disabled = true; try { await nuovo(); } catch (e) { b.disabled = false; errore(e); } });
+    if (store.demo) $('#collega')?.addEventListener('click', e => { e.preventDefault(); avvisa(T("Nella versione di prova l'app non si collega.", 'The trial version cannot link the app.')); });
+    $('#rigenera')?.addEventListener('click', async () => { if (await chiedi(T("Il vecchio codice smette di funzionare e dovrai ricollegare l'app. Continuo?", 'The old code stops working and you will have to link the app again. Continue?'), T('Crea un codice nuovo', 'Create a new code'))) nuovo().catch(errore); });
+    $('#elimina')?.addEventListener('click', async () => { if (await chiedi(T('Il widget smette di funzionare. Elimino il codice?', 'The widget will stop working. Delete the code?'), T('Elimina il codice', 'Delete the code'))) Promise.all(pulsanti.map(x => store.eliminaPulsante(x.id))).catch(errore); });
+    const prova = s => async () => {
+      const scrivi = h => { esitoPulsante = h; const o = $('#esitoProva'); if (o) o.innerHTML = h; };
+      scrivi(`<p class="esito">${T('Invio…', 'Sending…')}</p>`);
+      try { await store.provaPulsante(p.id, s); scrivi(`<p class="esito">${s === 'fuori' ? T('Funziona. Ora risulti fuori.', 'It works. You are now out.') : T('Funziona. Ora risulti dentro.', 'It works. You are now in.')}</p>`); }
+      catch (e) { scrivi(`<p class="esito no">${T('Non funziona: ', 'It does not work: ')}${esc(e.message)}</p>`); }
+    };
+    $('#provaF')?.addEventListener('click', prova('fuori')); $('#provaD')?.addEventListener('click', prova('dentro'));
+  }
+
+  /* solo nell'app Android: versione installata e aggiornamenti */
+  function aggiornamenti(){
+    if (!NATIVO) return '';
+    const s = me.faseAgg === 'scarico' ? T("Scarico la versione nuova. Alla fine l'app si chiude: riaprila.", 'Downloading the new version. The app closes when it is done: open it again.')
+      : me.faseAgg === 'errore' ? T('Non è riuscito. Controlla la rete e riprova.', 'It did not work. Check your connection and try again.')
+      : me.autoAgg ? (me.nuova ? T("Una versione nuova è pronta: si installa da sola quando non usi il telefono.", 'A new version is ready: it installs by itself when you are not using the phone.') : T("L'app si aggiorna da sola.", 'The app updates by itself.'))
+      : me.nuova ? T("C'è una versione nuova.", 'There is a new version.')
+      : me.autoPossibile ? T("Attivali una volta: poi l'app si aggiorna da sola. Android ti chiede un permesso e può chiederti una conferma.", 'Turn them on once, then the app updates by itself. Android asks for a permission and may ask you to confirm.')
+      : T('Quando esce una versione nuova ti avvisiamo, e confermi con un tocco.', 'When a new version comes out we let you know, and you confirm with one tap.');
+    const b = me.faseAgg === 'scarico' ? '' : me.nuova ? T('Aggiorna adesso', 'Update now') : me.autoPossibile && !me.autoAgg ? T('Attiva gli aggiornamenti automatici', 'Turn on automatic updates') : '';
+    return `<section class="blocco"><h2>${T('Aggiornamenti', 'Updates')}</h2><p>${s}</p>${b ? `<button class="bt chiaro" id="agg" style="margin-top:14px">${b}</button>` : ''}<p class="nota" style="margin-top:12px">${T('Versione', 'Version')} ${esc(me.versione)}</p></section>`;
+  }
+
+  function disegnaProfilo(){
+    const el = $('#v-profilo'), fuori = me.stato === 'fuori', ul = a => `<ul>${a.map(x => `<li>${x}</li>`).join('')}</ul>`;
+    const collegamento = `<section class="blocco"><h2>${T('App collegata', 'App linked')}</h2><p>${me.nome ? T("C'è un errore nei tuoi dati? Dillo in reception, poi ricollega l'app dal sito.", 'Something wrong in your details? Tell reception, then link the app again from the website.') : T("Per vedere qui nome e piano, apri il sito e tocca di nuovo «Collega l'app».", 'To see your name and floor here, open the website and tap “Link the app” again.')}</p>
+        <button class="bt chiaro" id="sito" style="margin-top:14px">${T('Apri il sito', 'Open the website')}</button>
+        <p class="nota" style="margin-top:12px">${T("Se cambi stato dal sito, qui non lo vedi: l'app mostra l'ultimo tocco fatto da questo telefono.", 'If you change your status on the website, you will not see it here: the app shows the last tap made on this phone.')}</p></section>${aggiornamenti()}`;
+    el.innerHTML = `<div class="capo"><h1>${T('Il tuo profilo', 'Your profile')}</h1><div class="badge2 ${fuori ? 'fuori' : ''}"><svg class="faccia" viewBox="-72 -127 60 68" aria-hidden="true"><g>${personaggio(fuori ? 'fuori' : 'dentro', '')}</g></svg><div><b>${esc(nomeCompleto(me))}</b><div class="num">${esc(me.camera)}</div><small>${T('Stanza', 'Room')}${me.piano != null && me.piano !== '' ? ', ' + pianoTesto(esc(me.piano)) : ''}</small></div></div></div>
+      ${NATIVO ? collegamento : `<section class="blocco"><h2>${T('I tuoi dati', 'Your details')}</h2><dl class="dati"><div><dt>${T('Telefono', 'Phone')}</dt><dd>${esc(me.telefono) || T('Non inserito', 'Not added')}</dd></div><div><dt>Email</dt><dd>${esc(store.myId())}</dd></div></dl>
+        <p class="nota" style="margin-top:12px">${T("C'è un errore? Dillo in reception: li corregge lo staff. Il telefono serve per chiamarti in un'emergenza.", 'Something wrong? Tell reception: the staff will fix it. Your phone number is used to call you in an emergency.')}</p></section>`}
+      <section class="campo"><h2>${T('Chi vede cosa', 'Who sees what')}</h2><div class="duecol"><div><h3>${T('Lo staff vede', 'The staff see')}</h3>${ul(T(['Nome e stanza', 'Telefono ed email', 'Se sei dentro o fuori', 'Da quando'], ['Name and room', 'Phone and email', 'If you are in or out', 'Since when']))}</div><div><h3>${T('Nessuno vede', 'Nobody sees')}</h3>${ul(T(['Dove ti trovi', 'Con chi sei', 'Le uscite passate'], ['Where you are', 'Who you are with', 'Your past exits']))}</div></div>
+        <p style="margin-top:16px">${T("L'app tiene solo l'ultimo stato. Serve per le emergenze.", 'The app keeps only your latest status. It is there for emergencies.')}</p></section>
+      <section class="blocco"><div class="pila" style="margin:0"><button class="bt chiaro" id="lin2">${T('Switch to English', "Passa all'italiano")}</button><button class="bt chiaro" id="riguida">${T('Rivedi come funziona', 'See how it works again')}</button>${NATIVO ? `<button class="bt chiaro" id="staff">${T('Sei dello staff? Apri la lista', 'Are you staff? Open the list')}</button>` : ''}${store.demo ? '' : `<button class="bt quieto" id="esci">${NATIVO ? T("Scollega l'app", 'Unlink the app') : T("Disconnetti l'account", 'Sign out')}</button>`}</div></section>
+      ${store.demo ? `<section class="blocco"><h2>${T('Strumenti di prova', 'Trial tools')}</h2><p>${T("Nell'app vera questa parte non c'è.", 'This part is not in the real app.')}</p><div class="pila"><select id="chi-prova" aria-label="${T('Studente di prova', 'Trial student')}"></select>
+        <button class="bt chiaro" id="rete">${demoSenzaRete ? T('Riattiva la rete', 'Go back online') : T("Simula l'assenza di rete", 'Simulate being offline')}</button><button class="bt chiaro" id="vecchio">${T('Simula: fuori da 30 ore', 'Simulate: out for 30 hours')}</button><a class="bt chiaro" href="#staff">${T('Apri la vista dello staff', 'Open the staff view')}</a><a class="bt chiaro" href="#accesso">${T("Vedi l'accesso dello staff", 'See the staff sign-in')}</a><button class="bt quieto" id="azzera">${T('Azzera i dati di prova', 'Reset trial data')}</button></div></section>` : ''}`;
+    $('#lin2').onclick = () => cambiaLingua(viewResidente);
+    $('#riguida').onclick = guida;
+    $('#esci')?.addEventListener('click', async () => { if (await chiedi(T('Per segnare quando esci e rientri dovrai accedere di nuovo. Ti disconnetto?', 'You will have to sign in again to save when you leave and return. Sign out?'), T('Disconnetti', 'Sign out'))) store.logout(); });
+    if (NATIVO) { $('#agg')?.addEventListener('click', () => NATIVO.aggiornaApp()); $('#staff').onclick = () => NATIVO.apriStaff(); $('#sito').onclick = () => NATIVO.apriSito(); $('#esci').replaceWith($('#esci').cloneNode(true)); $('#esci').onclick = async () => { if (await chiedi(T('Il widget e i promemoria smettono di funzionare. Scollego l\'app?', 'The widget and reminders will stop working. Unlink the app?'), T('Scollega', 'Unlink'))) NATIVO.scollega(); }; }
+    if (!store.demo) return;
+    const s = $('#chi-prova'), u = store.subscribeAll(d => { s.innerHTML = Object.entries(d).sort((a, b) => ordina(a[1], b[1])).map(([id, r]) => `<option value="${esc(id)}" ${id === store.myId() ? 'selected' : ''}>${esc(r.camera)}, ${esc(nomeCompleto(r))}</option>`).join(''); }); u();
+    s.onchange = () => { statoVisto = null; offriAnnulla(null); store.setMyId(s.value); };
+    $('#rete').onclick = () => { demoSenzaRete = !demoSenzaRete; ridisegna(); mostraStato(); };
+    $('#vecchio').onclick = () => { store.demoVecchio(); mostraStato(); };
+    $('#azzera').onclick = () => store.resetDemo();
+  }
+  async function attivaPush(){
+    try { const ok = await store.attivaPush(); if (!ok) avvisa(T('Notifiche non consentite. Puoi attivarle dalle Impostazioni dell\'iPhone, alla voce Notifiche.', 'Notifications not allowed. You can turn them on in the iPhone Settings, under Notifications.')); }
+    catch (e) { avvisa(T('Non riesco ad attivare le notifiche: ', 'Cannot turn on notifications: ') + e.message); }
+    ridisegna();
+  }
+  const mostraStato = () => st.querySelector('[data-v=stato]').click();
+
+  function guida(){
+    let i = 0; const g = document.createElement('div'); g.className = 'guida'; g.setAttribute('role', 'dialog'); g.setAttribute('aria-modal', 'true');
+    const pag = [
+      [figura('dentro', me.camera), T('Questa tessera sei tu', 'This card is you'), T('Se è in camera, risulti dentro. Se è in strada, risulti fuori.', 'If it is in the room, you are in. If it is on the street, you are out.')],
+      [`<div class="finti"><span>${T('Esco', "I'm leaving")}</span><span>${T('Rientro', "I'm back")}</span></div>`, T('Un tocco quando esci, uno quando torni', 'One tap when you leave, one when you return'), T('Funziona anche senza rete: parte da solo appena torna il segnale.', 'It works offline too: it is sent as soon as you reconnect.')],
+      [figura('fuori', me.camera), T('Serve se scatta un allarme', 'It matters if an alarm goes off'), T("Dice ai soccorsi chi cercare. Se dimentichi di segnare il rientro, nessuno sa che sei dentro.", 'It tells rescuers who to look for. If you forget to tap when you return, nobody knows you are inside.')]];
+    const pagina = () => { const [f, t, p] = pag[i]; g.className = 'guida p' + i;
+      g.innerHTML = `<div class="testa-d" style="justify-content:flex-end">${i < 2 ? `<button class="tondo" id="salta">${T('Salta', 'Skip')}</button>` : '<span style="height:40px"></span>'}</div><div class="fig">${f}</div><h2>${t}</h2><p>${p}</p><div class="punti" aria-hidden="true">${pag.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div><button class="bt" id="avanti">${i < 2 ? T('Avanti', 'Next') : T('Ho capito', 'Got it')}</button>`;
+      const fine = () => { memoria.set('preziosina_guida', '1'); g.remove(); NATIVO?.chiediNotifiche(); coloreBarra(sezione === 'stato' && me.stato === 'fuori' ? '#C2372E' : '#1C6E52'); };
+      const tinta = ['#1C6E52', '#C2372E', '#0D3A2B'][i]; coloreBarra(tinta, tinta);
+      g.querySelector('#salta')?.addEventListener('click', fine);
+      const a = g.querySelector('#avanti'); a.onclick = () => i < 2 ? (i++, pagina()) : fine(); a.focus({ preventScroll: true, focusVisible: false }); };
+    st.append(g); pagina();
+  }
+
+  function ridisegna(){ if (me) { if (store.demo) me = { ...me, _pending: demoSenzaRete }; disegnaStato(); disegnaWidget(); disegnaProfilo(); } }
+  function assente(err){
+    if (NATIVO) {
+      sezione = 'stato'; coloreBarra('#1C6E52', '#1C6E52');
+      st.innerHTML = `<main class="ingresso"><div class="testa-d" style="justify-content:space-between"><button class="tondo" id="staff">${T('Area staff', 'Staff area')}</button><button class="tondo" id="lin">${T('English', 'Italiano')}</button></div><div class="fig">${figura('dentro', '?')}</div><h1>${T("Collega l'app alla tua stanza", 'Link the app to your room')}</h1>
+        <p>${T("Apri il sito delle presenze, accedi e vai su Widget. Tocca «Collega l'app»: torni qui già collegato.", 'Open the attendance website, sign in and go to Widget. Tap “Link the app”: you come back here already linked.')}</p>
+        <button class="bt" id="sito">${T('Apri il sito', 'Open the website')}</button><button class="bt velato" id="incolla">${T('Ho copiato il link', 'I copied the link')}</button></main>`;
+      $('#lin').onclick = () => cambiaLingua(viewResidente); $('#staff').onclick = () => NATIVO.apriStaff(); $('#sito').onclick = () => NATIVO.apriSito(); $('#incolla').onclick = () => NATIVO.incolla();
+      return;
+    }
+    st.innerHTML = `<main class="ingresso"><div class="fig">${figura('dentro', '?')}</div><h1>${T('Non sei ancora in elenco', "You're not on the list yet")}</h1>
+      <p>${T('Hai usato', 'You signed in as')} <b style="overflow-wrap:anywhere">${esc(store.myId())}</b>. ${T("Se è l'account giusto, chiedi in reception di aggiungerti. Altrimenti cambia account.", 'If this is the right account, ask reception to add you. Otherwise switch account.')}</p>
+      ${err ? `<p>${esc(err.message)}</p>` : ''}<button class="bt" id="out">${store.demo ? T('Azzera i dati di prova', 'Reset trial data') : T('Cambia account', 'Switch account')}</button></main>`;
+    $('#out').onclick = () => store.demo ? store.resetDemo() : store.logout();
+  }
+
+  const unsub = store.subscribeMine((r, err, p) => {
+    if (!r) { if (pendingSet) clearSetParam(); me = null; return assente(err); }
+    if (!$('#sw')) return viewResidente();               // appena aggiunto all'elenco: ricostruisci l'app
+    const eraPrima = prima; prima = false; me = r; pulsanti = p || []; ridisegna();
+    if (eraPrima) { disegnaEmergenza(); if (memoria.get('preziosina_guida') !== '1' && !pendingSet) guida(); else NATIVO?.chiediNotifiche(); }
+    if (pendingSet) { const s = pendingSet; clearSetParam(); sezione = 'stato'; mostra('stato'); registra(s, true); }
+  });
+  cleanup.push(unsub);
+  if (!st.querySelector('#sw')) return;
+  if (!NATIVO) { cleanup.push(store.subscribeRichiesta(q => { chiestaAlle = q || 0; if (me) disegnaStato(); })); if (PUSH_IPHONE() && Notification.permission === 'granted') store.attivaPush().catch(() => {}); }
+  const rete = () => ridisegna(), t = setInterval(() => me && disegnaStato(), 5000);
+  addEventListener('online', rete); addEventListener('offline', rete);
+  cleanup.push(() => { removeEventListener('online', rete); removeEventListener('offline', rete); clearInterval(t); clearTimeout(timerMsg); clearTimeout(timerPasso); });
+  mostra(sezione);
+}
+
+/* =====================================================================
+   APP DELLO STAFF (direttrice, tablet del guardiano, volontari)
+   Adesso: chi c'è. Appello: una domanda alla volta. Elenco: i residenti.
+   ===================================================================== */
+const loadAppello = () => { try { return JSON.parse(localStorage.getItem(APP_KEY)); } catch { return null; } };
+const saveAppello = a => { try { a ? localStorage.setItem(APP_KEY, JSON.stringify(a)) : localStorage.removeItem(APP_KEY); } catch {} };
+Object.assign(ICO, {
+  appello: '<rect x="4" y="4" width="16" height="17" rx="3"/><path d="M9 2.500h6v4H9zM8.500 14l2.500 2.500 4.500-5"/>',
+  elenco: '<circle cx="9" cy="8" r="3.500"/><path d="M2.500 20c.5-7.500 12.500-7.500 13 0M16 4.800a3.500 3.500 0 0 1 0 6.400M18.500 14.500c2 .9 3 2.800 3 5.500"/>',
+  tel: '<path d="M5 3h4l2 5-2.500 1.700a12 12 0 0 0 5.800 5.800L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/>',
+  stampa: '<path d="M7 9V3h10v6M7 18H4v-9h16v9h-3M7 14h10v7H7z"/>',
+  cerca: '<circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L21 21"/>',
+  campana: '<path d="M6 17v-6a6 6 0 0 1 12 0v6l2 2H4zM10 21.500h4M12 3v1.500"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>'
+});
+const piu = (n, uno, molti) => `${n} ${n === 1 ? uno : molti}`;
+const daQuanto = ts => { const h = oreDa(ts); return h == null ? '' : h < 1 ? `da ${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `da ${piu(Math.floor(h), 'ora', 'ore')}` : `da ${Math.floor(h / 24)} giorni`; };
+const telHref = t => 'tel:' + String(t).replace(/[^\d+]/g, '');
+
+/* ---------- Le regole dell'appello, separate dalla grafica ----------
+   Nel dubbio una persona va cercata: chi risultava dentro, chi non risponde al telefono
+   e chi segna il rientro ad appello iniziato finiscono tutti in "da trovare". */
+function gruppiAppello(A, data){
+  const g = { trovare: [], chiamare: [], posto: [] };
+  for (const [id, r] of Object.entries(A.attesi)) {
+    const live = data[id], conf = A.confermatiFuori[id], p = { id, ...r, segno: '' };
+    const dopo = live && live.aggiornato > A.inizio ? live : null;
+    const rientrato = dopo && dopo.stato !== 'fuori' && (!conf || dopo.aggiornato > conf);
+    if (dopo && dopo.stato !== r.stato) p.segno = `Alle ${soloOra(dopo.aggiornato)} ha segnato ${dopo.stato === 'fuori' ? 'Esco' : 'Rientro'}`;
+    if (A.arrivati[id]) { p.esito = 'È qui'; g.posto.push(p); }
+    else if (conf && !rientrato) { p.esito = r.stato === 'fuori' ? 'È fuori, confermato' : 'Risultava dentro, in realtà è fuori'; g.posto.push(p); }
+    else if (r.stato !== 'fuori' || (A.nonRisponde || {})[id] || rientrato) { if ((A.nonRisponde || {})[id]) p.segno = 'Non risponde al telefono'; g.trovare.push(p); }
+    else g.chiamare.push(p);
+  }
+  for (const k in g) g[k].sort(ordina);
+  return g;
+}
+
+let vistaStaff = null;
+function viewStaff(){
+  clean(); lingua = 'it'; document.documentElement.lang = 'it';
+  document.body.classList.remove('studente'); document.body.classList.add('staff');
+  let data = {}, cache = false, errore = null, caricato = false, ultimoOk = Date.now();
+  let richiesta = 0, mando = false, esitoInvio = '', nascosta = Number(memoria.get('preziosina_richiesta_chiusa')) || 0;
+  let filtro = '', q = '', scheda = 'trovare', appello = loadAppello(), timerAnn, schermo = null, importo = null;
+  if (appello) { vistaStaff = 'appello'; appello.nonRisponde ||= {}; }
+  let vista = vistaStaff || 'adesso';
+  const voci = [['adesso', 'Adesso', ICO.stato], ['appello', 'Appello', ICO.appello], ['elenco', 'Elenco', ICO.elenco]];
+  const altra = store.demo ? '<a class="tondo" href="#">Vista studente</a>' : ctx.isResident ? '<a class="tondo" href="#io">Il mio stato</a>' : '';
+  app.innerHTML = `<div class="st sf">${store.demo ? '<div class="demo">Versione di prova con dati inventati</div>' : ''}<div class="corpo-sf">
+    <nav class="barra" aria-label="Sezioni">${voci.map(([k, t, i]) => `<button data-v="${k}"><i>${ico(i)}</i>${t}</button>`).join('')}</nav>
+    ${voci.map(([k]) => `<main class="vista scorre" id="s-${k}"></main>`).join('')}</div></div>`;
+  const st = $('.st'), E = Object.fromEntries(voci.map(([k]) => [k, $('#s-' + k)]));
+  const tutti = () => Object.entries(data).map(([id, r]) => ({ id, ...r })).sort(ordina);
+  const trova = (r, extra = '') => !q || `${nomeCompleto(r)} ${r.camera} ${extra}`.toLowerCase().includes(q);
+  const cercaHTML = t => `<label class="cerca">${ico(ICO.cerca, 22)}<input type="search" placeholder="${t}" aria-label="${t}" autocomplete="off" enterkeyhint="search"></label>`;
+  const attivaCerca = (el, f) => { const i = el.querySelector('.cerca input'); i.value = q; i.oninput = () => { q = i.value.trim().toLowerCase(); f(); }; };
+  const perPiano = (lista, riga) => { let p = null, h = '', aperto = false;
+    for (const r of lista) { if (r.piano !== p) { p = r.piano; h += `${aperto ? '</ul>' : ''}<h3 class="piano-t">${Number(p) === 0 ? 'Piano terra' : 'Piano ' + esc(p)}</h3><ul class="righe">`; aperto = true; } h += riga(r); }
+    return h + (aperto ? '</ul>' : ''); };
+  const avvisoRete = () => errore ? `<p class="fascia">Non riesco a leggere l'elenco: ${esc(errore.message)}</p>` : cache ? `<p class="fascia">Senza rete. Stai vedendo i dati delle ${soloOra(ultimoOk)}.</p>` : '';
+  const pronto = () => caricato && !errore;
+
+  function mostra(k){
+    if (k !== vista) { q = ''; importo = null; }
+    vista = vistaStaff = k;
+    voci.forEach(([v]) => { E[v].classList.toggle('on', v === k); const b = st.querySelector(`[data-v=${v}]`); v === k ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
+    coloreBarra(k === 'appello' && appello ? '#C2372E' : '#0D3A2B');
+    E[k].innerHTML = ''; disegna();
+  }
+  st.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { E[b.dataset.v].scrollTop = 0; mostra(b.dataset.v); });
+  const disegna = () => { st.classList.toggle('in-appello', !!appello); ({ adesso, appello: vistaAppello, elenco })[vista](); if ($('.rapporto')) rapporto(); };
+
+  /* ---------- "Dove siete?": notifica a tutti, con le risposte in diretta ----------
+     Ha risposto chi ha toccato un pulsante dopo la richiesta. La richiesta vale per tutti i dispositivi dello staff. */
+  const aperta = () => richiesta > nascosta && Date.now() - richiesta < 2 * 36e5;
+  const risposto = r => (r.aggiornato || 0) >= richiesta;
+  const quandoR = r => !aperta() ? daQuanto(r.aggiornato) : risposto(r) ? `ha risposto alle ${soloOra(r.aggiornato)}` : 'non ha ancora risposto';
+  async function chiediDove(ancora){
+    if (mando) return;
+    if (!ancora && !await chiedi('Arriva una notifica a tutti i residenti: rispondono con un tocco se sono dentro o fuori. Se è un allarme vero non aspettare le risposte: fai subito l\'appello.', 'Manda la notifica')) return;
+    mando = true; esitoInvio = ''; adesso();
+    try { const x = await store.chiediDove(ancora); esitoInvio = x.testo || ''; if (!ancora) { nascosta = 0; filtro = ''; } }
+    catch (x) { esitoInvio = /insufficient|permission/i.test(x.code || x.message) ? 'Non mandata. Aspetta mezzo minuto e riprova.' : navigator.onLine ? 'Non mandata: ' + x.message : 'Non mandata: sei senza rete.'; }
+    mando = false; adesso();
+  }
+  function riquadroRichiesta(){
+    const err = esitoInvio ? `<p class="fascia" role="alert">${esc(esitoInvio)}</p>` : '';
+    if (!aperta()) return `${err}<button class="bt" id="dove" ${mando || !pronto() ? 'disabled' : ''}>${ico(ICO.campana, 24)}${mando ? 'Mando la notifica…' : 'Chiedi a tutti dove sono'}</button>`;
+    const L = tutti(), si = L.filter(risposto), no = L.length - si.length, d = si.filter(r => r.stato !== 'fuori').length;
+    return `${err}<section class="richiesta" aria-live="polite"><h2>${no ? `${si.length} su ${L.length} ${si.length === 1 ? 'ha' : 'hanno'} risposto` : 'Hanno risposto tutti'}</h2><p>Richiesta delle ${soloOra(richiesta)}. Dentro ${d}, fuori ${si.length - d}.</p><div class="avanza"><i style="width:${L.length ? si.length / L.length * 100 : 0}%"></i></div>
+      ${no ? `<p class="nota-r">Chi non risponde potrebbe essere dentro.</p>` : ''}<div class="tasti-r">${no ? `<button id="senza" aria-pressed="${filtro === 'senza'}">${filtro === 'senza' ? 'Mostra tutti' : `Vedi chi manca (${no})`}</button><button class="vuoto-b" id="ancora" ${mando ? 'disabled' : ''}>${mando ? 'Mando…' : 'Ricordalo a chi manca'}</button>` : ''}<button class="vuoto-b" id="chiudi-ri">Chiudi</button></div></section>`;
+  }
+
+  /* ---------- Adesso ---------- */
+  function adesso(){
+    const el = E.adesso;
+    if (!el.innerHTML) {
+      el.innerHTML = `<div class="capo scuro"><div class="capo-r"><h1>Chi c'è adesso</h1>${altra}</div><div class="due-n"><button data-f="dentro"></button><button data-f="fuori"></button></div></div>
+        <div class="largo"><div class="chiama"></div><div class="avvisi"></div><div class="strumenti">${cercaHTML('Cerca nome o stanza')}<button class="bt chiaro stretto" id="stampa" aria-label="Stampa">${ico(ICO.stampa, 22)}<span>Stampa</span></button></div><div class="lista"></div></div>`;
+      el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filtro = filtro === b.dataset.f ? '' : b.dataset.f; adesso(); });
+      attivaCerca(el, adesso); el.querySelector('#stampa').onclick = () => print();
+    }
+    const L = tutti(), n = { dentro: L.filter(r => r.stato !== 'fuori').length, fuori: L.filter(r => r.stato === 'fuori').length }, ver = L.filter(daVerificare);
+    el.querySelectorAll('[data-f]').forEach(b => { const k = b.dataset.f; b.setAttribute('aria-pressed', filtro === k); b.className = k; b.innerHTML = `<b>${pronto() ? n[k] : '–'}</b><span>${k}</span>`; });
+    if (filtro === 'verifica' && !ver.length || filtro === 'senza' && (!aperta() || L.every(risposto))) filtro = '';
+    el.querySelector('.chiama').innerHTML = riquadroRichiesta();
+    el.querySelector('#dove')?.addEventListener('click', () => chiediDove(false)); el.querySelector('#ancora')?.addEventListener('click', () => chiediDove(true));
+    el.querySelector('#senza')?.addEventListener('click', () => { filtro = filtro === 'senza' ? '' : 'senza'; adesso(); });
+    el.querySelector('#chiudi-ri')?.addEventListener('click', () => { nascosta = richiesta; memoria.set('preziosina_richiesta_chiusa', richiesta); esitoInvio = ''; filtro = ''; adesso(); });
+    el.querySelector('.avvisi').innerHTML = avvisoRete()
+      + (appello ? '<button class="fascia rossa" id="torna">Appello in corso. Tocca per continuare.</button>' : '')
+      + (ver.length && !aperta() ? `<div class="fascia"><b>${ver.length === 1 ? '1 persona risulta fuori da più di 24 ore' : `${ver.length} persone risultano fuori da più di 24 ore`}</b><span>Guarda se è nel registro assenze. Se non c'è, chiamala: forse ha dimenticato di segnare il rientro.</span><button id="ver">${filtro === 'verifica' ? 'Mostra tutti' : 'Vedi chi è'}</button></div>` : '');
+    el.querySelector('#torna')?.addEventListener('click', () => mostra('appello'));
+    el.querySelector('#ver')?.addEventListener('click', () => { filtro = filtro === 'verifica' ? '' : 'verifica'; adesso(); });
+    const vis = L.filter(r => trova(r) && (!filtro || (filtro === 'verifica' ? daVerificare(r) : filtro === 'senza' ? !risposto(r) : (r.stato === 'fuori' ? 'fuori' : 'dentro') === filtro)));
+    el.querySelector('.lista').innerHTML = (vis.length
+      ? perPiano(vis, r => `<li><span class="cam">${esc(r.camera)}</span><span class="chi-r"><b>${esc(nomeCompleto(r))}</b><small class="${aperta() && !risposto(r) ? 'segno' : ''}">${quandoR(r)}</small></span>${r.telefono ? `<a class="tel-b" href="${telHref(r.telefono)}" aria-label="Chiama ${esc(nomeCompleto(r))}">${ico(ICO.tel, 21)}</a>` : ''}<span class="etic ${r.stato === 'fuori' ? 'fuori' : 'dentro'}">${r.stato === 'fuori' ? 'Fuori' : 'Dentro'}</span></li>`)
+      : `<p class="vuoto">${!caricato ? 'Carico l\'elenco…' : L.length ? 'Nessuno con questo nome o stanza.' : cache ? 'Nessun dato salvato qui. Collegati a internet.' : 'L\'elenco è vuoto. Caricalo dalla sezione Elenco.'}</p>`);
+  }
+
+  /* ---------- Appello ---------- */
+  async function tieniAcceso(si){ try { if (si && !schermo) { schermo = await navigator.wakeLock.request('screen'); schermo.onrelease = () => schermo = null; } else if (!si && schermo) { schermo.release(); schermo = null; } } catch {} }
+
+  function vistaAppello(){
+    tieniAcceso(!!appello);
+    if (!appello) return prima();
+    const el = E.appello;
+    if (!el.querySelector('.conta')) {
+      el.innerHTML = `<div class="capo rosso basso"><h1 class="conta" aria-live="polite"></h1><div class="capo-r"><p class="da"></p><button class="tondo" id="fine">Termina</button></div><div class="avanza"><i></i></div></div>
+        <div class="fasi" role="tablist"></div><div class="largo"><div class="avvisi"></div><div class="domanda"></div>${cercaHTML('Cerca nome o stanza')}<div class="lista"></div></div>
+        <div class="fondo"><div class="ann" hidden></div><button class="bt" id="vvf">Cosa dire ai Vigili del Fuoco</button></div>`;
+      attivaCerca(el, vistaAppello);
+      el.querySelector('#vvf').onclick = () => rapporto(true);
+      el.querySelector('#fine').onclick = async () => {
+        const g = gruppiAppello(appello, data), m = g.trovare.length, c = g.chiamare.length;
+        const t = m || c ? `Restano ${[m && piu(m, 'persona da trovare', 'persone da trovare'), c && piu(c, 'persona da telefonare', 'persone da telefonare')].filter(Boolean).join(' e ')}. Termino lo stesso? I risultati si cancellano da questo dispositivo.` : 'Tutti a posto. Termino l\'appello? I risultati si cancellano da questo dispositivo.';
+        if (await chiedi(t, 'Termina l\'appello', 'Continua l\'appello')) { appello = null; saveAppello(null); scheda = 'trovare'; q = ''; $('.rapporto')?.remove(); mostra('appello'); }
+      };
+    }
+    const g = gruppiAppello(appello, data), tot = g.trovare.length + g.chiamare.length + g.posto.length, mancano = tot - g.posto.length;
+    el.querySelector('.conta').textContent = mancano ? `${mancano} da controllare` : 'Tutti a posto';
+    el.querySelector('.capo').classList.toggle('rosso', !!mancano); if (vista === 'appello') coloreBarra(mancano ? '#C2372E' : '#1C6E52');
+    el.querySelector('.da').textContent = `${g.posto.length} su ${tot} a posto. Iniziato alle ${soloOra(appello.inizio)}.`;
+    el.querySelector('.avanza i').style.width = (tot ? g.posto.length / tot * 100 : 0) + '%';
+    const F = [['trovare', 'Da trovare'], ['chiamare', 'Da telefonare'], ['posto', 'A posto']];
+    el.querySelector('.fasi').innerHTML = F.map(([k, t]) => `<button role="tab" data-k="${k}" aria-selected="${k === scheda}"><b>${g[k].length}</b>${t}</button>`).join('');
+    el.querySelectorAll('.fasi button').forEach(b => b.onclick = () => { scheda = b.dataset.k; q = ''; el.querySelector('.cerca input').value = ''; vistaAppello(); el.scrollTop = 0; });
+    el.querySelector('.avvisi').innerHTML = avvisoRete();
+    el.querySelector('.domanda').innerHTML = { trovare: ['Chi è qui con te?', 'Leggi i nomi ad alta voce. Se uno non c\'è, prova a telefonargli.'], chiamare: ['Sono davvero fuori?', 'Telefona e segna la risposta.'], posto: ['Già controllati', 'Se hai sbagliato, tocca Correggi.'] }[scheda].reduce((a, b) => `<h2>${a}</h2><p>${b}</p>`);
+    el.querySelector('.cerca').hidden = g[scheda].length < 6 && !q;
+    const vis = g[scheda].filter(r => trova(r));
+    const bott = r => scheda === 'trovare' ? `<span class="coppia-r"><button class="fai chiaro" data-apri="${esc(r.id)}">Non c'è</button><button class="fai verde" data-qui="${esc(r.id)}">È qui</button></span>` : scheda === 'chiamare' ? `<button class="fai" data-apri="${esc(r.id)}">${r.telefono ? 'Telefona' : 'Segna'}</button>` : `<button class="fai chiaro" data-corr="${esc(r.id)}">Correggi</button>`;
+    const poi = scheda === 'trovare' && g.chiamare.length ? `<button class="bt" data-vai="chiamare">Passa a chi è da telefonare (${g.chiamare.length})</button>` : scheda === 'chiamare' && g.trovare.length ? `<button class="bt" data-vai="trovare">Torna a chi è da trovare (${g.trovare.length})</button>` : '';
+    el.querySelector('.lista').innerHTML = vis.length ? perPiano(vis, r => `<li><button class="apri" data-apri="${esc(r.id)}" aria-label="${esc(nomeCompleto(r))}, stanza ${esc(r.camera)}: altre risposte"><span class="cam">${esc(r.camera)}</span><span class="chi-r"><b>${esc(nomeCompleto(r))}</b>${r.segno || r.esito ? `<small class="${r.segno ? 'segno' : ''}">${[r.esito, r.segno].filter(Boolean).map(esc).join('. ')}</small>` : ''}</span></button>${bott(r)}</li>`)
+      : q ? '<p class="vuoto">Nessuno con questo nome o stanza in questo gruppo.</p>' : `<div class="fatto">${scheda === 'posto' ? '<p>Ancora nessuno.</p>' : `<p>${scheda === 'trovare' ? 'Nessuno da trovare.' : 'Nessuno da telefonare.'}</p>${poi}`}</div>`;
+    el.querySelector('#vvf').textContent = mancano ? 'Cosa dire ai Vigili del Fuoco' : 'Vedi il riepilogo';
+    el.querySelectorAll('[data-qui]').forEach(b => b.onclick = () => segna(b.dataset.qui, 'qui'));
+    el.querySelectorAll('[data-corr]').forEach(b => b.onclick = () => segna(b.dataset.corr, null));
+    el.querySelectorAll('[data-apri]').forEach(b => b.onclick = () => foglio(b.dataset.apri));
+    el.querySelectorAll('[data-vai]').forEach(b => b.onclick = () => { scheda = b.dataset.vai; vistaAppello(); el.scrollTop = 0; });
+  }
+
+  function segna(id, cosa, conAnnulla = true){
+    const A = appello, prec = [A.arrivati[id], A.confermatiFuori[id], A.nonRisponde[id]], r = A.attesi[id];
+    delete A.arrivati[id]; delete A.confermatiFuori[id]; delete A.nonRisponde[id];
+    if (cosa === 'qui') A.arrivati[id] = Date.now(); if (cosa === 'fuori') A.confermatiFuori[id] = Date.now(); if (cosa === 'no') A.nonRisponde[id] = Date.now();
+    saveAppello(A); navigator.vibrate?.(25); vistaAppello();
+    const a = E.appello.querySelector('.ann'); clearTimeout(timerAnn); a.hidden = !conAnnulla || !cosa; if (a.hidden) return;
+    a.innerHTML = `<span>${esc(nomeCompleto(r))}: ${{ qui: 'è qui', fuori: 'è fuori', no: 'non risponde, da trovare' }[cosa]}</span><button>Annulla</button>`;
+    a.querySelector('button').onclick = () => { ['arrivati', 'confermatiFuori', 'nonRisponde'].forEach((k, i) => { if (prec[i]) A[k][id] = prec[i]; else delete A[k][id]; }); saveAppello(A); a.hidden = true; vistaAppello(); };
+    timerAnn = setTimeout(() => a.hidden = true, 7000);
+  }
+
+  /* una persona: chiamala, poi segna la risposta */
+  function foglio(id){
+    const r = appello.attesi[id], tel = data[id]?.telefono || r.telefono, d = document.createElement('dialog'); d.className = 'fin persona';
+    d.innerHTML = `<button class="chiudi" aria-label="Chiudi">${ico(ICO.x)}</button><h2>${esc(nomeCompleto(r))}</h2><p>Stanza ${esc(r.camera)}, ${pianoTesto(esc(r.piano))}. All'inizio risultava ${r.stato === 'fuori' ? 'fuori' : 'dentro'}.</p>
+      ${tel ? `<a class="bt" href="${telHref(tel)}">${ico(ICO.tel, 22)}Telefona a ${esc(tel)}</a>` : '<p class="fascia">Non c\'è un numero di telefono. Chiedi a chi la conosce.</p>'}
+      <h3>Cosa hai saputo?</h3><div><button data-r="qui">È qui con noi</button><button data-r="fuori">È fuori, è confermato</button><button data-r="no">Non risponde</button></div>`;
+    d.querySelector('.chiudi').onclick = () => d.close(); d.onclose = () => d.remove(); d.onclick = e => { if (e.target === d) d.close(); };
+    d.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { d.close(); segna(id, b.dataset.r); });
+    document.body.append(d); d.showModal();
+  }
+
+  function prima(){
+    const el = E.appello, L = tutti(), nd = L.filter(r => r.stato !== 'fuori').length, nf = L.length - nd;
+    el.innerHTML = `<div class="capo scuro"><div class="capo-r"><h1>Appello</h1></div><p>Da fare al punto di raccolta, dopo un'evacuazione o durante una prova.</p></div>
+      <div class="largo stretta">${avvisoRete()}<ol class="passi2"><li><div><b>Trova chi risultava dentro</b><p>${pronto() ? (nd === 1 ? 'Adesso è 1 persona.' : `Adesso sono ${nd}.`) : ''} Leggi i nomi ad alta voce e tocca È qui per chi risponde.</p></div></li>
+        <li><div><b>Telefona a chi risultava fuori</b><p>${pronto() ? (nf === 1 ? 'Adesso è 1 persona.' : `Adesso sono ${nf}.`) : ''} Chi non risponde passa tra le persone da trovare.</p></div></li>
+        <li><div><b>Di' ai Vigili del Fuoco chi manca</b><p>L'app ti prepara nomi, piani e stanze.</p></div></li></ol>
+        <button class="bt rosso grande" id="via" ${L.length ? '' : 'disabled'}>Inizia l'appello</button>
+        <p class="nota">Usa un solo dispositivo: le risposte non passano agli altri.</p></div>`;
+    el.querySelector('#via').onclick = () => {
+      const attesi = {}; for (const r of tutti()) attesi[r.id] = { nome: r.nome, cognome: r.cognome, camera: r.camera, piano: r.piano, telefono: r.telefono || '', stato: r.stato, aggiornato: r.aggiornato };
+      appello = { inizio: Date.now(), attesi, arrivati: {}, confermatiFuori: {}, nonRisponde: {} }; saveAppello(appello); scheda = nd ? 'trovare' : 'chiamare'; mostra('appello');
+    };
+  }
+
+  /* pagina da leggere o mostrare ai soccorsi: resta aggiornata mentre è aperta */
+  function rapporto(apri){
+    let R = $('.rapporto'); if (!R && !apri) return;
+    if (!R) { R = document.createElement('section'); R.className = 'rapporto'; R.setAttribute('role', 'dialog'); R.setAttribute('aria-label', 'Riepilogo per i Vigili del Fuoco'); st.append(R); coloreBarra('#121212'); }
+    const g = gruppiAppello(appello, data), blocco = l => perPiano(l, r => `<li><span class="cam">${esc(r.camera)}</span><b>${esc(nomeCompleto(r))}</b></li>`);
+    R.innerHTML = `<div class="rap-testa"><button class="tondo" id="chiudi-r">Chiudi</button><button class="tondo" id="stampa-r">Stampa</button></div>
+      <h1>${g.trovare.length ? piu(g.trovare.length, 'persona da cercare', 'persone da cercare') : 'Nessuno da cercare'}</h1>
+      <p>${g.trovare.length ? 'Potrebbero essere ancora dentro.' : g.chiamare.length ? 'Chi risultava dentro è stato trovato.' : 'Tutti sono stati controllati.'} Situazione delle ${soloOra(Date.now())}.</p>${blocco(g.trovare)}
+      ${g.chiamare.length ? `<h2>${g.chiamare.length === 1 ? '1 persona non ancora sentita' : `${g.chiamare.length} persone non ancora sentite`}</h2><p>Risultavano fuori, ma non è confermato.</p>${blocco(g.chiamare)}` : ''}`;
+    R.querySelector('#chiudi-r').onclick = () => { R.remove(); mostra('appello'); };
+    R.querySelector('#stampa-r').onclick = () => print();
+  }
+
+  /* ---------- Foglio da stampare: chi è dentro, chi è fuori ----------
+     Durante l'appello accanto a ogni nome c'è l'esito: chi risultava dentro può essere già al punto di raccolta. */
+  function foglioStampa(){
+    $('.foglio')?.remove(); const F = document.createElement('div'); F.className = 'foglio'; document.body.append(F);
+    const A = appello, adessoT = new Date().toLocaleString('it-IT', { dateStyle: 'long', timeStyle: 'short' });
+    let dentro, fuori, cerca = [];
+    if (A) {
+      const g = gruppiAppello(A, data), segna2 = (l, f) => l.map(p => ({ ...p, nota: f(p) }));
+      cerca = g.trovare;
+      const L = [...segna2(g.trovare, p => `<b>DA CERCARE</b>${p.segno ? '<br>' + esc(p.segno) : ''}`), ...segna2(g.chiamare, () => 'Non ancora sentito'), ...segna2(g.posto, p => p.esito === 'È qui' ? 'Al punto di raccolta' : p.stato === 'fuori' ? 'Fuori, confermato' : 'In realtà è fuori')].sort(ordina);
+      dentro = L.filter(p => p.stato !== 'fuori'); fuori = L.filter(p => p.stato === 'fuori');
+    } else { const L = tutti().map(p => ({ ...p, nota: esc(quandoR(p)) })); dentro = L.filter(p => p.stato !== 'fuori'); fuori = L.filter(p => p.stato === 'fuori'); }
+    const tab = (t, l) => `<section><h2>${t}: ${l.length}</h2>${l.length ? `<table><thead><tr><th>Piano</th><th>Stanza</th><th>Nome</th><th>${A ? 'Esito' : aperta() ? `Richiesta delle ${soloOra(richiesta)}` : 'Da quanto'}</th></tr></thead><tbody>${l.map(p => `<tr class="${p.nota.includes('DA CERCARE') ? 'cerca-r' : ''}"><td>${Number(p.piano) === 0 ? 'Terra' : esc(p.piano)}</td><td><b>${esc(p.camera)}</b></td><td>${esc(nomeCompleto(p))}</td><td>${p.nota}</td></tr>`).join('')}</tbody></table>` : '<p>Nessuno.</p>'}</section>`;
+    F.innerHTML = `<h1>${A ? 'Appello' : 'Presenze'}, ${esc(RESIDENZA.nome)}</h1><p>${R0()}Situazione del ${adessoT}.${A ? ` Appello iniziato alle ${soloOra(A.inizio)}.` : ''}${cache ? ` Senza rete: stati aggiornati alle ${soloOra(ultimoOk)}.` : ''}</p>
+      ${A ? `<p class="somma">${cerca.length ? `Da cercare: ${piu(cerca.length, 'persona', 'persone')}. ${cerca.length === 1 ? 'Stanza' : 'Stanze'} ${[...new Set(cerca.map(p => esc(p.camera)))].join(', ')}.` : 'Nessuno da cercare.'}</p>` : ''}
+      ${tab(A ? 'Risultavano dentro' : 'Dentro', dentro)}${tab(A ? 'Risultavano fuori' : 'Fuori', fuori)}`;
+  }
+  const R0 = () => RESIDENZA.indirizzo ? esc(RESIDENZA.indirizzo) + '. ' : '';
+
+  /* ---------- Elenco ---------- */
+  function elenco(){
+    if (importo) return;
+    const el = E.elenco;
+    if (!el.querySelector('.lista')) {
+      el.innerHTML = `<div class="capo scuro"><div class="capo-r"><h1>Elenco</h1></div><p class="quanti"></p></div><div class="largo"><div class="avvisi"></div>
+        <div class="coppia"><button class="bt" id="nuovo">Aggiungi una persona</button><button class="bt chiaro" id="carica">Carica da Excel</button></div>
+        <div class="strumenti">${cercaHTML('Cerca nome, stanza o email')}</div><div class="lista"></div>${ctx.password || store.demo ? '<button class="bt chiaro" id="cambia" style="margin-top:26px">Cambia password</button>' : ''}${store.demo ? '' : '<button class="bt quieto" id="esci-sf">Disconnetti questo account</button>'}</div>`;
+      el.querySelector('#cambia')?.addEventListener('click', cambiaPassword);
+      attivaCerca(el, elenco); el.querySelector('#nuovo').onclick = () => scheda1(); el.querySelector('#carica').onclick = carica;
+      el.querySelector('#esci-sf')?.addEventListener('click', async () => { if (await chiedi('Su questo dispositivo non vedrai più l\'elenco finché non accedi di nuovo. Disconnetto?', 'Disconnetti')) store.logout(); });
+    }
+    const L = tutti(), vis = L.filter(r => trova(r, r.id));
+    el.querySelector('.quanti').textContent = caricato ? piu(L.length, 'residente', 'residenti') : 'Carico…';
+    el.querySelector('.avvisi').innerHTML = avvisoRete();
+    el.querySelector('.lista').innerHTML = vis.length ? perPiano(vis, r => `<li><button class="apri" data-m="${esc(r.id)}"><span class="cam">${esc(r.camera)}</span><span class="chi-r"><b>${esc(nomeCompleto(r))}</b><small>${esc(r.id)}${r.telefono ? '<br>' + esc(r.telefono) : '<br>Telefono mancante'}</small></span></button><button class="fai chiaro" data-m="${esc(r.id)}">Modifica</button></li>`) : `<p class="vuoto">${L.length ? 'Nessun risultato.' : 'Ancora nessuno in elenco.'}</p>`;
+    el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => scheda1(b.dataset.m));
+  }
+
+  function scheda1(id){
+    const r = id ? data[id] : {}, d = document.createElement('dialog'); d.className = 'fin persona';
+    const c = (k, t, v, x = '') => `<label>${t}<input name="${k}" value="${esc(v ?? '')}" ${x}></label>`;
+    d.innerHTML = `<form method="dialog" novalidate><button type="button" class="chiudi" aria-label="Chiudi">${ico(ICO.x)}</button><h2>${id ? 'Modifica i dati' : 'Nuova persona'}</h2>
+      <div class="campi">${c('nome', 'Nome', r.nome, 'maxlength="60"')}${c('cognome', 'Cognome', r.cognome, 'maxlength="60"')}${c('camera', 'Stanza', r.camera, 'maxlength="10"')}${c('piano', 'Piano (0 = terra)', r.piano, 'inputmode="numeric"')}${c('telefono', 'Telefono', r.telefono, 'type="tel" maxlength="30"')}${c('email', 'Email Google', id, `type="email" ${id ? 'disabled' : ''}`)}</div>
+      ${id ? '<small>Per cambiare email, rimuovi la persona e aggiungila di nuovo.</small>' : ''}<p class="err2" role="alert"></p><div><button type="submit">${id ? 'Salva' : 'Aggiungi'}</button>${id ? '<button type="button" class="via">Rimuovi dall\'elenco</button>' : ''}</div></form>`;
+    const f = d.querySelector('form'), err = t => d.querySelector('.err2').textContent = t;
+    d.querySelector('.chiudi').onclick = () => d.close(); d.onclose = () => d.remove();
+    f.onsubmit = async e => { e.preventDefault();
+      const v = k => f.elements[k].value.trim(), mail = id || v('email').toLowerCase(), piano = Number(v('piano').replace(',', '.'));
+      if (!v('nome') || !v('camera')) return err('Servono almeno nome e stanza.');
+      if (v('piano') === '' || !Number.isFinite(piano)) return err('Scrivi il piano come numero, per esempio 2.');
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) return err('Controlla l\'email: è quella con cui la persona accede.');
+      if (!id && data[mail]) return err(`Questa email è già di ${nomeCompleto(data[mail])}, stanza ${data[mail].camera}.`);
+      const b = f.querySelector('[type=submit]'); b.disabled = true;
+      try { await store.importa([{ id: mail, nome: v('nome'), cognome: v('cognome'), camera: v('camera'), piano, telefono: v('telefono') }], false, new Set(Object.keys(data))); d.close(); } catch (x) { b.disabled = false; err('Non salvato: ' + x.message); } };
+    d.querySelector('.via')?.addEventListener('click', async () => { d.close(); if (await chiedi(`Rimuovo ${nomeCompleto(r)}, stanza ${r.camera}? Non comparirà più nell'appello.`, 'Rimuovi')) store.rimuovi(id).catch(x => avvisa('Non rimosso: ' + x.message)); });
+    document.body.append(d); d.showModal();
+  }
+
+  function cambiaPassword(){
+    const d = document.createElement('dialog'); d.className = 'fin persona';
+    d.innerHTML = `<form method="dialog" novalidate><button type="button" class="chiudi" aria-label="Chiudi">${ico(ICO.x)}</button><h2>Cambia password</h2><p>Vale per tutti i dispositivi che usano questo account.</p>
+      <div class="campi una">${campoPassword('pv', 'Password attuale', 'current-password')}${campoPassword('pn', 'Password nuova, almeno 10 caratteri', 'new-password')}</div><p class="err2" role="alert"></p><div><button type="submit">Salva</button></div></form>`;
+    const f = d.querySelector('form'), err = t => d.querySelector('.err2').textContent = t; attivaVedi(d);
+    d.querySelector('.chiudi').onclick = () => d.close(); d.onclose = () => d.remove();
+    f.onsubmit = async e => { e.preventDefault(); const v = d.querySelector('#pv').value, n = d.querySelector('#pn').value;
+      if (n.length < 10) return err('La password nuova deve avere almeno 10 caratteri.');
+      if (n === v) return err('Scegli una password diversa da quella attuale.');
+      const b = f.querySelector('[type=submit]'); b.disabled = true;
+      try { await store.cambiaPassword(v, n); d.close(); avvisa('Password cambiata. Sugli altri dispositivi dovrai accedere di nuovo.'); }
+      catch (x) { b.disabled = false; err(/invalid|wrong/.test(x.code || '') ? 'La password attuale è sbagliata.' : erroreAccesso(x)); } };
+    document.body.append(d); d.showModal();
+  }
+
+  function carica(){
+    importo = {}; const el = E.elenco; el.scrollTop = 0;
+    el.innerHTML = `<div class="capo scuro"><div class="capo-r"><h1>Carica da Excel</h1><button class="tondo" id="indietro">Indietro</button></div><p>Chi è già in elenco viene aggiornato. Il suo stato dentro o fuori non cambia.</p></div>
+      <div class="largo stretta"><ol class="passi2"><li><div><b>Prepara le colonne</b><p>NOME, COGNOME, STANZA, PIANO, CONTATTO, EMAIL. L'email è quella dell'account Google.</p><button class="bt chiaro" id="modello">Scarica un modello</button></div></li>
+      <li><div><b>Porta qui l'elenco</b><p>Copia le celle da Excel, intestazione compresa, e incollale. Oppure scegli un file CSV.</p><textarea id="txt" aria-label="Elenco copiato da Excel" placeholder="Incolla qui"></textarea><label class="bt chiaro file">Scegli un file CSV<input type="file" id="file" accept=".csv,.txt,text/csv"></label></div></li>
+      <li><div><b>Controlla e conferma</b><label class="spunta"><input type="checkbox" id="rim"><span>Rimuovi chi non è in questo elenco</span></label><button class="bt" id="verifica">Controlla</button><div id="esito"></div></div></li></ol></div>`;
+    const esito = el.querySelector('#esito'), txt = el.querySelector('#txt'), fine = () => { importo = null; el.innerHTML = ''; elenco(); };
+    el.querySelector('#indietro').onclick = fine; txt.oninput = el.querySelector('#rim').onchange = () => esito.innerHTML = '';
+    el.querySelector('#modello').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + CSV_MODELLO], { type: 'text/csv' })); a.download = 'elenco_residenti.csv'; a.click(); };
+    el.querySelector('#file').onchange = async e => { const f = e.target.files[0]; if (f) { txt.value = await f.text(); esito.innerHTML = ''; } };
+    el.querySelector('#verifica').onclick = () => {
+      let t = txt.value; if (!t.trim()) return esito.innerHTML = '<p class="fascia">Prima incolla l\'elenco o scegli un file.</p>';
+      if (!t.includes(';') && t.includes('\t')) t = t.replace(/\t/g, ';');
+      try {
+        const { elenco: nuovi, errori } = leggiElenco(t), gia = new Set(Object.keys(data)), rim = el.querySelector('#rim').checked;
+        const agg = nuovi.filter(r => gia.has(r.id)).length, via = rim ? [...gia].filter(id => !nuovi.some(r => r.id === id)) : [];
+        esito.innerHTML = `<dl class="dati"><div><dt>Da aggiungere</dt><dd>${nuovi.length - agg}</dd></div><div><dt>Da aggiornare</dt><dd>${agg}</dd></div>${rim ? `<div><dt>Da rimuovere</dt><dd>${via.length}</dd></div>` : ''}</dl>
+          ${via.length ? `<p class="fascia"><b>Verranno rimossi</b><span>${via.map(id => esc(nomeCompleto(data[id]) + ' (' + data[id].camera + ')')).join(', ')}</span></p>` : ''}
+          ${errori.length ? `<p class="fascia"><b>${piu(errori.length, 'riga da correggere, non verrà caricata', 'righe da correggere, non verranno caricate')}</b><span>${errori.map(esc).join('<br>')}</span></p>` : ''}
+          ${nuovi.length ? '<button class="bt" id="conferma">Conferma e carica</button>' : ''}`;
+        esito.querySelector('#conferma')?.addEventListener('click', async ev => { ev.target.disabled = true; ev.target.textContent = 'Carico…';
+          try { await store.importa(nuovi, rim, gia); fine(); avvisa('Elenco aggiornato.'); } catch (x) { ev.target.disabled = false; ev.target.textContent = 'Conferma e carica'; avvisa('Non caricato: ' + x.message); } });
+      } catch (x) { esito.innerHTML = `<p class="fascia">${esc(x.message)}</p>`; }
+    };
+  }
+
+  addEventListener('beforeprint', foglioStampa);
+  mostra(vista);
+  const unsub = store.subscribeAll((d, c, err) => { errore = err || null; if (!err) data = d; cache = !!c; if (!cache && !err) ultimoOk = Date.now(); caricato = !!err || !cache || Object.keys(d).length > 0 || !navigator.onLine; disegna(); });
+  cleanup.push(store.subscribeRichiesta(x => { richiesta = x || 0; if (vista === 'adesso') adesso(); }));
+  const t = setInterval(() => { if (!cache) ultimoOk = Date.now(); if (vista === 'adesso' || $('.rapporto')) disegna(); }, 30000);
+  const visto = () => { if (document.visibilityState === 'visible' && appello) tieniAcceso(true); }; document.addEventListener('visibilitychange', visto);
+  cleanup.push(unsub, () => { removeEventListener('beforeprint', foglioStampa); $('.foglio')?.remove(); clearInterval(t); clearTimeout(timerAnn); document.removeEventListener('visibilitychange', visto); tieniAcceso(false); document.body.classList.remove('staff'); document.querySelectorAll('dialog').forEach(d => d.remove()); });
+}
+
+/* ---------- avvio ---------- */
+(async () => {
+  try {
+    try { ({ FIREBASE_CONFIG } = await import('./config.js')); } catch { FIREBASE_CONFIG = null; }
+    try { RESIDENZA = { ...RESIDENZA, ...(await import('./residenza.js')).RESIDENZA }; } catch {}
+    try { NOTIFICHE = { ...NOTIFICHE, ...(await import('./notifiche.js')).NOTIFICHE }; } catch {}
+    store = FIREBASE_CONFIG ? await firebaseStore(FIREBASE_CONFIG) : demoStore();
+    ctx = await store.init();
+  } catch (e) {
+    app.innerHTML = `<div class="login"><h2>Impossibile avviare l'app</h2><p>${esc(e.message)}</p><p>Se sei offline al primo avvio, collegati una volta a internet.</p></div>`;
+    return;
+  }
+  addEventListener('hashchange', route);
+  route();
+  // il ruolo (staff/residente) viene ricontrollato in sottofondo senza rallentare l'avvio
+  if (!store.demo && ctx.user) store.aggiornaRuolo().then(r => {
+    if (r && (r.role !== ctx.role || r.isResident !== ctx.isResident)) { Object.assign(ctx, r); route(); }
+  });
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>

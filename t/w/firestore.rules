@@ -1,0 +1,130 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------------- funzioni ----------------
+    function signedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function myEmail() {
+      return request.auth.token.email.lower();
+    }
+    // Staff = chi ha un documento in /staff con ID uguale alla propria email (minuscola):
+    // direttrice, account Google del tablet, volontari antincendio.
+    // Oppure, per chi entra con nome utente e password, un documento con ID uguale al suo UID.
+    // L'UID lo assegna Firebase: creare da soli un account con password non dà nessun permesso.
+    function staffGoogle() {
+      return signedIn() && exists(/databases/$(database)/documents/staff/$(myEmail()));
+    }
+    function staffPassword() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'password'
+        && exists(/databases/$(database)/documents/staff/$(request.auth.uid));
+    }
+    function isStaff() {
+      return staffPassword() || staffGoogle();
+    }
+    function schemaOk(d) {
+      return d.keys().hasOnly(['nome', 'cognome', 'camera', 'piano', 'telefono', 'stato', 'aggiornato'])
+        && d.stato in ['dentro', 'fuori']
+        && d.nome is string && d.nome.size() > 0 && d.nome.size() <= 60
+        && d.cognome is string && d.cognome.size() <= 60
+        && d.camera is string && d.camera.size() > 0 && d.camera.size() <= 10
+        && d.piano is number
+        && (!('telefono' in d) || (d.telefono is string && d.telefono.size() <= 30));
+    }
+
+    // ---------------- residenti/{email} ----------------
+    match /residenti/{email} {
+      // Il residente legge solo se stesso; lo staff legge tutti.
+      allow read: if isStaff() || (signedIn() && myEmail() == email);
+
+      // Il residente può cambiare SOLO il proprio stato (DENTRO/FUORI). Non può crearsi, né cambiare nome/stanza.
+      allow update: if signedIn() && myEmail() == email
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stato', 'aggiornato'])
+        && request.resource.data.stato in ['dentro', 'fuori']
+        && request.resource.data.aggiornato == request.time;   // l'ora la mette il server, non il telefono
+
+      // Lo staff gestisce l'elenco (import CSV, rimozione ex residenti).
+      allow create: if isStaff() && schemaOk(request.resource.data) && request.resource.data.aggiornato == request.time;
+      allow update: if isStaff() && schemaOk(request.resource.data);
+      allow delete: if isStaff();
+    }
+
+    // ---------------- pulsanti/{codice} ----------------
+    // Pulsante sul telefono (HTTP Shortcuts / Comandi): il codice è un segreto lungo e casuale
+    // che fa da "chiave". Chi lo conosce può SOLO cambiare stato (dentro/fuori) di quel pulsante.
+    match /pulsanti/{codice} {
+      // Lettura: lo staff (per la lista) e il proprietario. Nessuno può elencare i codici senza login.
+      allow read: if isStaff() || (signedIn() && resource.data.email == myEmail());
+
+      // Creazione: solo il residente loggato, per se stesso, se è nell'elenco.
+      allow create: if signedIn()
+        && codice.size() >= 24
+        && request.resource.data.keys().hasOnly(['email', 'stato', 'aggiornato'])
+        && request.resource.data.email == myEmail()
+        && exists(/databases/$(database)/documents/residenti/$(myEmail()))
+        && request.resource.data.stato in ['dentro', 'fuori']
+        && request.resource.data.aggiornato == request.time;
+
+      // Aggiornamento dal pulsante (anche senza login): solo stato + ora del server.
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stato', 'aggiornato'])
+        && request.resource.data.stato in ['dentro', 'fuori']
+        && request.resource.data.aggiornato == request.time;
+
+      // Eliminazione: il proprietario o lo staff.
+      allow delete: if isStaff() || (signedIn() && resource.data.email == myEmail());
+    }
+
+    // ---------------- richieste/ultima ----------------
+    // "Dove siete?": lo staff scrive solo l'ora della domanda. Non contiene dati personali, quindi la può
+    // leggere anche l'app Android, che non fa login. Al massimo una ogni 30 secondi.
+    match /richieste/ultima {
+      allow get: if true;
+      allow create, update: if isStaff()
+        && request.resource.data.keys().hasOnly(['quando'])
+        && request.resource.data.quando == request.time
+        && (resource == null || request.time > resource.data.quando + duration.value(30, 's'));
+    }
+
+    // ---------------- avvisi/{email} ----------------
+    // Codice per mandare le notifiche a un iPhone. Lo scrive il residente, lo usa lo staff per l'invio.
+    match /avvisi/{email} {
+      allow read: if isStaff();
+      allow create, update: if signedIn() && myEmail() == email
+        && exists(/databases/$(database)/documents/residenti/$(myEmail()))
+        && request.resource.data.keys().hasOnly(['token', 'aggiornato'])
+        && request.resource.data.token is string && request.resource.data.token.size() <= 1000
+        && request.resource.data.aggiornato == request.time;
+      allow delete: if isStaff() || (signedIn() && myEmail() == email);
+    }
+
+    // ---------------- consensi/{id} ----------------
+    // Moduli firmati dal sito del modulo. Chi ha il link (con il codice) può solo inviarne uno nuovo:
+    // non può rileggere, cambiare o elencare niente. L'archivio è dello staff.
+    function consensoOk(d) {
+      return d.keys().hasOnly(['nome', 'cognome', 'stanza', 'telefono', 'email', 'consensoTelefono', 'consensoEmail', 'firma', 'lingua', 'versione', 'codice', 'firmatoIl'])
+        && d.codice == 'codice-prova'
+        && d.nome is string && d.nome.size() > 0 && d.nome.size() <= 60
+        && d.cognome is string && d.cognome.size() > 0 && d.cognome.size() <= 60
+        && d.stanza is string && d.stanza.size() > 0 && d.stanza.size() <= 10
+        && d.consensoTelefono is bool && d.telefono is string && d.telefono.size() <= 30 && (d.consensoTelefono || d.telefono == '')
+        && d.consensoEmail is bool && d.email is string && d.email.size() <= 120 && (d.consensoEmail || d.email == '')
+        && d.firma is string && d.firma.size() >= 20 && d.firma.size() <= 20000 && d.firma.matches('[0-9,; ]+')
+        && d.lingua in ['it', 'en'] && d.versione == 1
+        && d.firmatoIl == request.time;   // la data la mette il server
+    }
+    match /consensi/{id} {
+      allow create: if consensoOk(request.resource.data);
+      allow read, delete: if isStaff();
+      allow update: if false;
+    }
+
+    // ---------------- staff/{email} ----------------
+    match /staff/{email} {
+      // L'elenco staff si modifica solo dalla console Firebase.
+      allow get: if (request.auth != null && request.auth.uid == email) || (signedIn() && myEmail() == email);
+      allow list, write: if false;
+    }
+  }
+}

@@ -101,6 +101,15 @@ class MainActivity : Activity() {
         scaricaResidenza()
     }
 
+    /** Richiesta "dove sei?" sfuggita (notifiche spente, telefono senza rete): si vede aprendo l'app. */
+    private fun controllaRichiesta() {
+        val c = applicationContext
+        Thread {
+            try { Richiesta.controlla(c) } catch (_: Exception) { }
+            try { Notifiche.scarica(c) } catch (_: Exception) { }
+        }.start()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -114,6 +123,7 @@ class MainActivity : Activity() {
         Prefs.sp(this).registerOnSharedPreferenceChangeListener(ascolta)
         aggiorna()
         riprendiAggiornamento()
+        controllaRichiesta()
     }
 
     override fun onPause() {
@@ -240,6 +250,7 @@ class MainActivity : Activity() {
         Prefs.salvaCollegamento(this, l)
         PresenzeWidget.aggiornaTutti(this)
         Promemoria.programma(this)
+        Notifiche.avvia(this)
         messaggio(t("App collegata", "App linked"))
         aggiorna()
     }
@@ -317,7 +328,7 @@ class MainActivity : Activity() {
             put("collegato", Prefs.collegato(c))
             put("stanza", Prefs.stanza(c)); put("nome", Prefs.nome(c)); put("cognome", Prefs.cognome(c)); put("piano", Prefs.piano(c))
             put("stato", Prefs.stato(c)); put("esito", Prefs.esito(c)); put("ora", Prefs.ora(c))
-            put("inCorso", Promemoria.inCorso(c)); put("promemoria", Promemoria.attivi(c))
+            put("chiesta", Richiesta.aperta(c)); put("inCorso", Promemoria.inCorso(c)); put("promemoria", Promemoria.attivi(c))
             put("orari", JSONArray(Promemoria.ORARI.map { (h, m) -> "%02d:%02d".format(h, m) }))
             put("versione", Aggiorna.nome(c)); put("nuova", Aggiorna.disponibile(c)); put("autoAgg", Aggiorna.automatica(c))
             put("autoPossibile", Aggiorna.possibile()); put("faseAgg", Aggiorna.fase(c)); put("nonOra", Prefs.sp(c).getBoolean("agg_non_ora", false))
@@ -334,7 +345,10 @@ class MainActivity : Activity() {
             Thread { Azioni.inviaOraOInCoda(c, stato, messaggi = false) }.start()
         }
 
-        @JavascriptInterface fun conferma() = runOnUiThread { Promemoria.chiudi(c); aggiorna() }
+        @JavascriptInterface fun conferma() {
+            if (Richiesta.aperta(c)) Thread { Richiesta.conferma(c, messaggi = false) }.start()
+            else runOnUiThread { Promemoria.chiudi(c); aggiorna() }
+        }
         @JavascriptInterface fun apriSito() = runOnUiThread { apri(Intent(Intent.ACTION_VIEW, Uri.parse(getString(R.string.url_web)))) }
         @JavascriptInterface fun apriStaff() = runOnUiThread { this@MainActivity.apriStaff() }
         @JavascriptInterface fun aggiornaApp() = runOnUiThread { this@MainActivity.aggiornaApp() }
@@ -343,7 +357,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun aggiungiWidget() = runOnUiThread { this@MainActivity.aggiungiWidget() }
         @JavascriptInterface fun permesso() = runOnUiThread { chiediPermessoNotifiche(forza = true) }
         /** La prima volta, finita la guida: chiede il permesso una volta sola */
-        @JavascriptInterface fun chiediNotifiche() = runOnUiThread { if (Promemoria.attivi(c)) chiediPermessoNotifiche(forza = false) }
+        @JavascriptInterface fun chiediNotifiche() = runOnUiThread { chiediPermessoNotifiche(forza = false) }
         @JavascriptInterface fun impostazioni() = runOnUiThread {
             apri(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
         }
@@ -359,6 +373,7 @@ class MainActivity : Activity() {
         fun scollega() = runOnUiThread {
             Promemoria.annulla(c)
             Promemoria.chiudi(c)
+            Notifiche.spegni(c)
             Prefs.scollega(c)
             PresenzeWidget.aggiornaTutti(c)
             aggiorna()

@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "it.preziosina.presenze",
+      "sha256_cert_fingerprints": [
+        "63:8A:79:1D:9E:22:3A:2F:41:F4:F8:D0:58:4A:43:69:74:48:D0:C9:16:29:FF:2A:F7:B4:75:39:4C:3A:E4:DA"
+      ]
+    }
+  }
+]

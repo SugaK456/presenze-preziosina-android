@@ -1,0 +1,11 @@
+import { initializeTestEnvironment as I, assertFails as no, assertSucceeds as si } from '@firebase/rules-unit-testing';
+import { readFileSync } from 'fs'; import { doc, setDoc, getDoc, getDocs, collection, deleteDoc, serverTimestamp, Timestamp } from 'firebase/firestore';
+const t = await I({ projectId: 'demo-regole', firestore: { rules: readFileSync('w/firestore.rules', 'utf8'), host: '127.0.0.1', port: 8080 } });
+const metti = (p, d) => t.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), p), d));
+await metti('staff/uid1', { nome: 'x' }); await metti('residenti/s@x.it', { nome: 'S', cognome: '', camera: '1', piano: 1, stato: 'dentro', aggiornato: Timestamp.now() });
+const g = (id, email, p = 'google.com') => t.authenticatedContext(id, { email, email_verified: p === 'google.com', firebase: { sign_in_provider: p } }).firestore();
+const an = t.unauthenticatedContext().firestore(), st = g('uid1', 'd@presenze-preziosina.web.app', 'password'), al = g('z', 's@x.it'), es = g('y', 'e@x.it');
+const p = async (n, x) => { try { await x; console.log('OK  ', n); } catch (e) { console.log('KO  ', n, e.message.slice(0, 150)); } }, R = d => doc(d, 'richieste/ultima'), q = { quando: serverTimestamp() };
+await p('residente chiede', no(setDoc(R(al), q))); await p('anonimo chiede', no(setDoc(R(an), q))); await p('staff con ora finta', no(setDoc(R(st), { quando: Timestamp.fromMillis(1) }))); await p('staff campo in più', no(setDoc(R(st), { ...q, x: 1 })));
+await p('staff chiede', si(setDoc(R(st), q))); await p('subito di nuovo', no(setDoc(R(st), q))); await metti('richieste/ultima', { quando: Timestamp.fromMillis(Date.now() - 40000) }); await p('dopo 40 s', si(setDoc(R(st), q))); await p('app legge', si(getDoc(R(an)))); await p('staff altro documento', no(setDoc(doc(st, 'richieste/x'), q)));
+const a = { token: 'abc', aggiornato: serverTimestamp() }; await p('residente attiva', si(setDoc(doc(al, 'avvisi/s@x.it'), a))); await p('per un altro', no(setDoc(doc(al, 'avvisi/e@x.it'), a))); await p('non in elenco', no(setDoc(doc(es, 'avvisi/e@x.it'), a))); await p('residente elenca', no(getDocs(collection(al, 'avvisi')))); await p('staff elenca', si(getDocs(collection(st, 'avvisi')))); await p('residente toglie', si(deleteDoc(doc(al, 'avvisi/s@x.it')))); await t.cleanup(); process.exit(0);

@@ -1,0 +1,132 @@
+package it.preziosina.presenze
+
+import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
+import com.google.firebase.messaging.FirebaseMessaging
+import com.google.firebase.messaging.FirebaseMessagingService
+import com.google.firebase.messaging.RemoteMessage
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.time.Instant
+
+/**
+ * Lo staff chiede a tutti "dove sei?": notifica con risposta in un tocco e, per mezz'ora, tessera gialla.
+ * A differenza dei promemoria, anche "Sì, sono dentro" viene inviato: lo staff deve vedere chi ha risposto.
+ */
+object Richiesta {
+    const val CANALE = "richieste"
+    const val DURATA_MS = 30L * 60L * 1000L
+
+    fun aperta(c: Context): Boolean = Prefs.sp(c).getBoolean("richiesta_aperta", false) && Promemoria.inCorso(c)
+
+    fun creaCanale(c: Context) {
+        val ch = NotificationChannel(CANALE, Prefs.t(c, "Richieste della residenza", "Requests from the residence"), NotificationManager.IMPORTANCE_HIGH)
+        ch.description = Prefs.t(c, "Quando la residenza ha bisogno di sapere dove sei", "When the residence needs to know where you are")
+        c.getSystemService(NotificationManager::class.java)?.createNotificationChannel(ch)
+    }
+
+    /** quando = ora del server, identifica la richiesta. La stessa può tornare per chi non ha ancora risposto. */
+    @Synchronized
+    fun arriva(c: Context, quando: Long, conNotifica: Boolean) {
+        if (!Prefs.collegato(c) || quando <= 0L) return
+        val vista = Prefs.sp(c).getLong("richiesta_vista", 0L)
+        if (quando < vista || (quando == vista && !aperta(c))) return   // vecchia, oppure già risposta
+        if (quando == vista && !conNotifica) return
+        Prefs.sp(c).edit().putLong("richiesta_vista", quando).apply()
+        Promemoria.accendi(c, DURATA_MS, richiesta = true)
+        if (conNotifica) Promemoria.mostraNotifica(c)
+    }
+
+    /** "Sì, è giusto": manda di nuovo lo stato attuale. Fuori dal thread principale. */
+    fun conferma(c: Context, messaggi: Boolean = true) {
+        Azioni.inviaOraOInCoda(c, Prefs.stato(c) ?: return, messaggi)
+    }
+
+    private fun leggi(indirizzo: String): String? {
+        val con = URL(indirizzo).openConnection() as HttpURLConnection
+        con.connectTimeout = 8000
+        con.readTimeout = 8000
+        return try {
+            if (con.responseCode != 200) null else con.inputStream.bufferedReader().use { it.readText().take(20_000) }
+        } finally { con.disconnect() }
+    }
+
+    /** Aprendo l'app: c'è una richiesta recente a cui non ho risposto? */
+    @Throws(IOException::class)
+    fun controlla(c: Context) {
+        if (!Prefs.collegato(c)) return
+        val q = Prefs.chiave(c)?.let { "?key=" + URLEncoder.encode(it, "UTF-8") } ?: ""
+        val testo = leggi("https://firestore.googleapis.com/v1/projects/${Prefs.progetto(c)}/databases/(default)/documents/richieste/ultima$q") ?: return
+        val quando = try {
+            Instant.parse(JSONObject(testo).getJSONObject("fields").getJSONObject("quando").getString("timestampValue")).toEpochMilli()
+        } catch (_: Exception) { return }
+        if (System.currentTimeMillis() - quando < DURATA_MS && Prefs.ora(c) < quando) arriva(c, quando, conNotifica = false)
+    }
+
+    @Throws(IOException::class)
+    fun leggiConfigurazione(c: Context): String? = leggi(c.getString(R.string.url_web) + "notifiche.js")
+}
+
+/** Collegamento a Firebase Cloud Messaging. L'ID dell'app arriva da notifiche.js del sito: finché manca, resta spento. */
+object Notifiche {
+    private const val ARGOMENTO = "residenti"
+    private val ID = Regex("appAndroid\\s*:\\s*['\"](1:\\d{6,20}:android:[0-9a-f]{10,40})['\"]")
+    private fun sp(c: Context) = c.getSharedPreferences("notifiche", Context.MODE_PRIVATE)
+
+    /** Va richiamata a ogni avvio del processo, anche quando lo sveglia una notifica. */
+    fun avvia(c: Context) {
+        val id = sp(c).getString("app", null) ?: return
+        val chiave = Prefs.chiave(c) ?: return
+        val progetto = Prefs.progetto(c) ?: return
+        try {
+            synchronized(this) {
+                if (FirebaseApp.getApps(c).isEmpty()) FirebaseApp.initializeApp(c.applicationContext, FirebaseOptions.Builder()
+                    .setApplicationId(id).setApiKey(chiave).setProjectId(progetto).setGcmSenderId(id.split(":")[1]).build())
+            }
+            if (sp(c).getString("iscritta", null) != id)
+                FirebaseMessaging.getInstance().subscribeToTopic(ARGOMENTO)
+                    .addOnSuccessListener { sp(c).edit().putString("iscritta", id).apply() }
+        } catch (_: Exception) { /* telefono senza servizi Google: la richiesta si vede aprendo l'app */ }
+    }
+
+    fun spegni(c: Context) {
+        try { if (FirebaseApp.getApps(c).isNotEmpty()) FirebaseMessaging.getInstance().unsubscribeFromTopic(ARGOMENTO) } catch (_: Exception) { }
+        sp(c).edit().remove("iscritta").apply()
+    }
+
+    /** Legge notifiche.js dal sito. Fuori dal thread principale. */
+    @Throws(IOException::class)
+    fun scarica(c: Context) {
+        val id = ID.find(Richiesta.leggiConfigurazione(c) ?: return)?.groupValues?.get(1) ?: return
+        if (id != sp(c).getString("app", null)) sp(c).edit().putString("app", id).apply()
+        avvia(c)
+    }
+
+    /** Codice del telefono cambiato: l'iscrizione va rifatta. */
+    fun rinnova(c: Context) {
+        sp(c).edit().remove("iscritta").apply()
+        avvia(c)
+    }
+}
+
+class App : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        Notifiche.avvia(this)
+    }
+}
+
+class RicezioneNotifiche : FirebaseMessagingService() {
+    override fun onMessageReceived(m: RemoteMessage) {
+        if (m.data["tipo"] == "dove") Richiesta.arriva(this, m.data["quando"]?.toLongOrNull() ?: return, conNotifica = true)
+    }
+
+    override fun onNewToken(token: String) = Notifiche.rinnova(this)
+}

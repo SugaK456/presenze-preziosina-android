@@ -86,6 +86,7 @@ class PresenzeWidget : AppWidgetProvider() {
             val nome = nomeStato(c, stato)
             return when {
                 Prefs.esito(c) == "codice" -> Testi(t("Codice non valido", "Code not valid"), t("Tocca per ricollegare", "Tap to link again"))
+                Richiesta.aperta(c) -> Testi(t("Dove sei adesso?", "Where are you now?"), t("Risulti ${if (stato == "fuori") "fuori" else "dentro"}", "You are marked as ${if (stato == "fuori") "out" else "in"}"))
                 Promemoria.inCorso(c) -> Testi(t("Il tuo status è giusto?", "Is your status right?"), t("Risulti ${if (stato == "fuori") "fuori" else "dentro"}", "You are marked as ${if (stato == "fuori") "out" else "in"}"))
                 Prefs.esito(c) == "invio" -> Testi(nome, t("Invio in corso…", "Sending…"))
                 Prefs.esito(c) == "coda" -> Testi(nome, t("Senza rete, lo invio dopo", "Offline, will send later"))
