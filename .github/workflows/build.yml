@@ -3,6 +3,10 @@ name: Compila APK
 on:
   push:
     branches: [ main ]
+    paths-ignore:   # queste modifiche non riguardano l'APK: niente nuova versione sui telefoni
+      - 'windows/**'
+      - '.github/**'
+      - '**.md'
   workflow_dispatch:
 
 permissions:

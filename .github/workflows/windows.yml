@@ -1,0 +1,22 @@
+name: Compila programma Windows
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'windows/**', '.github/workflows/windows.yml' ]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v5
+      - run: ./windows/compila.ps1
+        shell: pwsh
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows
+          name: Presenze Preziosina per Windows
+          body: Programma per PC dell'area staff. Scarica **Presenze-Preziosina-Setup.exe** e aprilo.
+          files: windows/uscita/Presenze-Preziosina-Setup.exe
+          make_latest: false   # "latest" deve restare l'APK: i telefoni si aggiornano da lì
