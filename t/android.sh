@@ -14,7 +14,7 @@ ora(){ date +%s%3N; }
 rm -f quando; python3 server.py >/dev/null 2>&1 & SRV=$!; 
 adb root; sleep 4; adb wait-for-device; adb shell settings put global window_animation_scale 0
 adb install -r ../app/build/outputs/apk/release/app-release.apk; adb shell pm grant $P android.permission.POST_NOTIFICATIONS
-adb shell "am start -a android.intent.action.VIEW -d 'preziosina://collega?c=ABCDEFGHJKLMNPQRSTUVWXYZabcd&p=demo-prova&k=AIzaSyProva0123456789&s=205&n=Giulia&g=Rossi&f=2&t=dentro' $P" ; sleep 12; tocca Skip; foto 1-app
+adb shell "am start -a android.intent.action.VIEW -d 'preziosina://collega?c=ABCDEFGHJKLMNPQRSTUVWXYZabcd&p=demo-prova&k=AIzaSyProva0123456789&s=205&n=Giulia&g=Rossi&f=2&t=dentro' $P" ; sleep 12; tocca Wait; sleep 5; tocca Skip; tocca Skip; foto 1-app
 d "configurazione letta: $(adb shell cat /data/data/$P/shared_prefs/notifiche.xml | grep -c 0123456789abcdef)"
 adb shell input keyevent HOME; sleep 1; Q=$(ora); push $Q; d "1 notifica: $(notif)"; adb shell cmd statusbar expand-notifications; sleep 2; foto 2-notifica; n=$(inv); tocca "Yes, I"; d "2 invio dopo il tocco: $(($(inv)-n)) $(tail -1 $S/server.txt)"
 push $Q; d "3 stessa richiesta già risposta, notifica: [$(notif)]"
