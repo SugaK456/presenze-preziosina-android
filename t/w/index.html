@@ -712,14 +712,18 @@ async function firebaseStore(cfg){
       mioRid ||= (await F.getDoc(D('residenti', email))).data()?.rid; if (!mioRid) throw new Error('riprova più tardi.');
       if (Notification.permission !== 'granted' && await Notification.requestPermission() !== 'granted') return false;
       const M = await import(B + 'firebase-messaging.js'), token = await M.getToken(M.getMessaging(fapp), { serviceWorkerRegistration: await navigator.serviceWorker.ready });
-      await F.setDoc(F.doc(db, 'avvisi', mioRid), { token, aggiornato: F.serverTimestamp() }, { merge: true }); memoria.set('preziosina_push', token); return true;
+      await F.setDoc(F.doc(db, 'avvisi', mioRid), { token, aggiornato: F.serverTimestamp() }, { merge: true }); return true;
     },
     // il codice delle notifiche può cambiare: aprendo l'app si controlla e, se serve, si riscrive
     async statoPush(){
       mioRid ||= (await F.getDoc(D('residenti', email))).data()?.rid; if (!mioRid) return null;
-      let d = await F.getDocFromServer(D('avvisi', mioRid));
-      try { const M = await import(B + 'firebase-messaging.js'), token = await M.getToken(M.getMessaging(fapp), { serviceWorkerRegistration: await navigator.serviceWorker.ready }); if (token && token !== d.data()?.token) { await F.setDoc(D('avvisi', mioRid), { token, aggiornato: F.serverTimestamp() }, { merge: true }); return d.data()?.promemoria !== false; } } catch (e) { console.warn('codice notifiche:', e.message); }
+      const d = await F.getDocFromServer(D('avvisi', mioRid));
+      this.rinnovaPush(d.data()?.token).catch(e => console.warn('codice notifiche:', e.message));   // senza aspettarlo
       return d.exists() ? d.data().promemoria !== false : null;
+    },
+    async rinnovaPush(vecchio){
+      const M = await import(B + 'firebase-messaging.js'), token = await M.getToken(M.getMessaging(fapp), { serviceWorkerRegistration: await navigator.serviceWorker.ready });
+      if (token && token !== vecchio) await F.setDoc(D('avvisi', mioRid), { token, aggiornato: F.serverTimestamp() }, { merge: true });
     },
     async promemoriaPush(si){ await F.updateDoc(D('avvisi', mioRid), { promemoria: si, aggiornato: F.serverTimestamp() }); },
     // controllo del ruolo in background (es. appena aggiunto allo staff)
