@@ -2,7 +2,7 @@
 // HTML: subito dalla cache, aggiornamento in sottofondo (la nuova versione arriva al prossimo avvio).
 // config.js e residenza.js: rete con attesa massima di 1,5 s, poi cache.
 // Librerie Firebase e file statici: prima la cache.
-const CACHE = 'preziosina-v14';
+const CACHE = 'preziosina-v16';
 const SHELL = ['./', './index.html', './manifest.json', './font/gabarito.woff2', './font/figtree.woff2', './font/figtree-ext.woff2', './icon-192.png', './icon-512.png', './esco-96.png', './rientro-96.png', './mascotte/icona.png'];
 
 self.addEventListener('install', e => {

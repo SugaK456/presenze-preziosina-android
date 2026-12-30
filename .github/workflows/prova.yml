@@ -1,4 +1,4 @@
-name: Prova richiesta
+name: Prova chiamate
 on:
   push:
     branches: [ prova ]
@@ -18,9 +18,24 @@ jobs:
         with: { gradle-version: '8.10.2' }
       - run: mkdir -p schermate; echo ${{ github.sha }} > schermate/sha.txt
       - working-directory: t
-        run: |
-          python3 prepara.py; npm init -y >/dev/null; npm i firebase-tools@14 firebase@11 @firebase/rules-unit-testing@4 playwright >/dev/null 2>&1; npx playwright install --with-deps chromium >/dev/null 2>&1
-          npx firebase emulators:exec --project demo-p "node regole.mjs 2>/dev/null; node giro.mjs" 2>&1 | grep -v "hosting:" | tee ../schermate/log.txt
+        run: python3 prepara.py; npm init -y >/dev/null; npm i firebase-tools@14 firebase@11 @firebase/rules-unit-testing@4 playwright >/dev/null 2>&1; npx playwright install --with-deps chromium >/dev/null 2>&1
+      - run: |
+          J=app/src/main/java/it/preziosina/presenze
+          sed -i 's#"https://firestore.googleapis.com"#"http://10.0.2.2:8080"#' $J/Invio.kt
+          sed -i 's#mediaPlaybackRequiresUserGesture = false#mediaPlaybackRequiresUserGesture = false; mixedContentMode = 0#' $J/Chiamata.kt
+          sed -i 's#<string name="url_web">[^<]*#<string name="url_web">http://10.0.2.2:8200/#' app/src/main/res/values/strings.xml
+          sed -i 's#android:allowBackup="false"#android:allowBackup="false" android:usesCleartextTraffic="true"#' app/src/main/AndroidManifest.xml
+          set -o pipefail; gradle assembleRelease --no-daemon -q 2>&1 | tail -40 | tee -a schermate/log.txt
+          ls -la app/build/outputs/apk/release | tee -a schermate/log.txt
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: cd t && bash android.sh
       - if: always()
         run: |
           touch schermate/logcat.txt; git checkout -q -- . || true

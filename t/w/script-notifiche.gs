@@ -1,11 +1,12 @@
-// Manda la notifica "Dove siete?" ai residenti. Va su script.google.com, con lo stesso account Google
+// Versione 2: domanda a tutti, domanda a una persona sola, chiamate nell'app.
+// Manda le notifiche ai residenti. Va su script.google.com, con lo stesso account Google
 // che è Proprietario del progetto Firebase. Nessuna password qui dentro: usa il permesso di quell'account.
 const PROGETTO = 'presenze-preziosina';
 const DATI = `https://firestore.googleapis.com/v1/projects/${PROGETTO}/databases/(default)/documents/`;
 
 function doPost(e) {
   let r;
-  try { r = manda(JSON.parse(e.postData.contents).token); } catch (x) { r = { ok: false, errore: String(x.message || x) }; }
+  try { const d = JSON.parse(e.postData.contents); r = d.tipo ? uno(d) : manda(d.token); } catch (x) { r = { ok: false, errore: String(x.message || x) }; }
   return ContentService.createTextOutput(JSON.stringify(r)).setMimeType(ContentService.MimeType.JSON);
 }
 
@@ -44,6 +45,40 @@ function manda(token) {
     if (r.getResponseCode() === 404) UrlFetchApp.fetch('https://firestore.googleapis.com/v1/' + iphone[i].nome, { method: 'delete', headers: come.headers, muteHttpExceptions: true });   // app tolta dalla Home
   });
   return { ok: true, iphone: iphone.length - persi, avviso: persi ? (persi === 1 ? '1 iPhone non riceve più le notifiche: deve riattivarle.' : persi + ' iPhone non ricevono più le notifiche: devono riattivarle.') : '' };
+}
+
+/** Una persona sola. d.tipo: "dove" (con rid), "chiama" (con id della chiamata), "fine" (riagganciato prima della risposta). */
+function uno(d) {
+  if (!d.token) throw new Error('manca l\'accesso');
+  const come = { headers: { Authorization: 'Bearer ' + d.token }, muteHttpExceptions: true };
+  const leggi = p => { const r = UrlFetchApp.fetch(DATI + p, come); return r.getResponseCode() === 200 ? JSON.parse(r.getContentText()).fields : null; };
+  const id = String(d.id || ''), codice = /^[A-Za-z0-9_-]{20,64}$/;
+  let rid = String(d.rid || ''), dati, ttl;
+  if (d.tipo === 'chiama') {
+    const c = codice.test(id) && leggi('chiamate/' + id);
+    if (!c || c.stato.stringValue !== 'squilla') throw new Error('la chiamata non è più attiva');
+    rid = c.rid.stringValue; dati = { tipo: 'chiama', id: id, nome: c.nome.stringValue }; ttl = '30s';
+  } else if (d.tipo === 'fine') { if (!codice.test(id)) throw new Error('richiesta non valida'); dati = { tipo: 'fine', id: id }; ttl = '60s'; }
+  else if (d.tipo === 'dove') {
+    const q = codice.test(rid) && leggi('domande/' + rid);
+    if (!q || Date.now() - new Date(q.quando.timestampValue).getTime() > 600000) throw new Error('nessuna domanda trovata');
+    dati = { tipo: 'dove', quando: String(new Date(q.quando.timestampValue).getTime()) }; ttl = '900s';
+  } else throw new Error('richiesta non valida');
+  if (!codice.test(rid)) throw new Error('persona non trovata');
+
+  // telefoni Android di quella persona, poi il suo iPhone. "avvisi" lo legge solo lo staff: se è vietato, chi chiede non è dello staff
+  const a = UrlFetchApp.fetch(DATI + 'avvisi/' + rid, come);
+  if (a.getResponseCode() !== 200 && a.getResponseCode() !== 404) throw new Error('questo account non fa parte dello staff');
+  const p = UrlFetchApp.fetch(DATI.slice(0, -1) + ':runQuery', { method: 'post', contentType: 'application/json', headers: come.headers, muteHttpExceptions: true,
+    payload: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'pulsanti' }], where: { fieldFilter: { field: { fieldPath: 'rid' }, op: 'EQUAL', value: { stringValue: rid } } } } }) });
+  if (p.getResponseCode() !== 200) throw new Error('questo account non fa parte dello staff');
+  const token = JSON.parse(p.getContentText()).map(x => x.document && x.document.fields.token && x.document.fields.token.stringValue).filter(Boolean);
+  const messaggi = token.map(t => ({ token: t, data: dati, android: { priority: 'HIGH', ttl: ttl } }));
+  if (d.tipo === 'dove' && a.getResponseCode() === 200) messaggi.push({ token: JSON.parse(a.getContentText()).fields.token.stringValue, data: dati, webpush: { headers: { Urgency: 'high', TTL: '900' } } });
+  if (!messaggi.length) throw new Error(d.tipo === 'dove' ? 'questa persona non ha l\'app aggiornata né le notifiche attive.' : 'questa persona non ha l\'app Android aggiornata.');
+  const esiti = UrlFetchApp.fetchAll(messaggi.map(m => richiesta(m, false))), ok = esiti.filter(r => r.getResponseCode() === 200).length;
+  if (!ok) throw new Error(esiti[0].getResponseCode() === 404 ? 'il telefono non è più raggiungibile: deve riaprire l\'app.' : spiega(esiti[0]));
+  return { ok: true, inviati: ok };
 }
 
 // 15 minuti: se un telefono era spento, non deve ricevere la domanda ore dopo

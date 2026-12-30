@@ -387,10 +387,20 @@ button.fascia{cursor:pointer}.fascia.rossa{background:var(--r);color:#fff;font-w
 @media (min-width:700px){#dove{width:auto}}
 
 /* portineria */
-.corpo-sf .barra.due-v{grid-template-columns:1fr 1fr}
+@media (max-width:859.98px){.corpo-sf .barra.due-v{grid-template-columns:1fr 1fr}}
 .apri:disabled{cursor:default}
 .righe.una-c{grid-template-columns:1fr;margin-bottom:8px}
 .reg{margin:6px 0 12px;padding-left:20px;font-size:16px;line-height:1.5}
+
+/* contatta una persona, chiamata nell'app */
+.persona .inapp{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0 0}
+.persona .inapp button{display:flex;align-items:center;justify-content:center;gap:9px;background:#E4F5EC;color:#0D3A2B;font-size:17px;padding:8px 10px}
+.persona .inapp button[hidden]{display:none}
+.persona .esito{margin:12px 0 0!important}
+.linea h2{margin-right:0!important}
+.linea .st-l{font-size:20px;min-height:58px}
+.linea .rosso-l{background:#C2372E!important;color:#fff!important}
+.linea [aria-pressed=true]{background:#F5B82E!important}
 </style>
 </head>
 <body>
@@ -529,7 +539,7 @@ function demoStore(){
     subscribeAll(cb){
       const f = d => { const P = puls(), b = {}; for (const p of Object.values(P)) if (!b[p.email] || p.aggiornato > b[p.email].aggiornato) b[p.email] = p;
         const out = {}; for (const [id, r] of Object.entries(d)) out[id] = unisci(r, b[id]); cb(out, false); };
-      const g = d => f(ctx.portineria ? Object.fromEntries(Object.entries(d).map(([k, { telefono, ...r }]) => [k, r])) : d);
+      const g = d => f(ctx.portineria ? Object.fromEntries(Object.entries(d).map(([k, { telefono, ...r }]) => [k, { ...r, app: Number(r.camera) % 2 === 1 }])) : Object.fromEntries(Object.entries(d).map(([k, r]) => [k, { ...r, app: Number(r.camera) % 2 === 1 }])));
       listeners.add(g); g(all()); return () => listeners.delete(g); },
     subscribeMine(cb){
       const f = d => { const me = d[localStorage.getItem(ME)]; if (!me) return cb(null);
@@ -553,6 +563,9 @@ function demoStore(){
     async rimuovi(id){ const d = all(); delete d[id]; save(d); },
     async loginStaff(){ location.hash = '#staff'; }, async cambiaPassword(){},
     async cambiaEmail(vecchia, { id, ...rec }){ const d = all(), v = d[vecchia]; delete d[vecchia]; d[id] = { ...v, ...rec }; if (localStorage.getItem(ME) === vecchia) localStorage.setItem(ME, id); save(d); },
+    ridDi: r => r.id, subscribeMiaDomanda(){ return () => {}; },
+    async chiediUno(id){ sessionStorage.setItem('dm' + id, Date.now()); emit(); setTimeout(() => { const d = all(); if (d[id]) { d[id].aggiornato = Date.now(); save(d); } }, 2500); },
+    subscribeDomanda(id, cb){ const f = () => cb(Number(sessionStorage.getItem('dm' + id)) || 0); listeners.add(f); f(); return () => listeners.delete(f); },
     async numeri(){ await new Promise(r => setTimeout(r, 600)); const o = {}; for (const [k, r] of Object.entries(all())) o[k] = r.telefono || ''; return o; }, chiudiAppello(){},
     async portinerie(){ return { account: JSON.parse(localStorage.getItem('preziosina_demo_port') || '[]'), registro: [{ nome: 'portineria', inizio: Date.now() - 864e5, fine: Date.now() - 864e5 + 9 * 6e4 }] }; },
     async creaPortineria(mail){ const l = JSON.parse(localStorage.getItem('preziosina_demo_port') || '[]'); l.push({ id: mail, nome: mail.split('@')[0] }); localStorage.setItem('preziosina_demo_port', JSON.stringify(l)); },
@@ -619,6 +632,8 @@ async function firebaseStore(cfg){
     }
     for (const id of new Set([...Object.keys(PU), ...Object.keys(CO), ...Object.keys(AV)])) if (!validi.has(id)) fare.push(() => Promise.all([PU[id] && F.deleteDoc(D('pubblici', id)), CO[id] && F.deleteDoc(D('contatti', id)), AV[id] && F.deleteDoc(D('avvisi', id))]));
     for (const [c, p] of Object.entries(PL)) if (p.email) fare.push(() => ridDi[p.email] ? F.updateDoc(D('pulsanti', c), { rid: ridDi[p.email], email: F.deleteField() }) : F.deleteDoc(D('pulsanti', c)));
+    // chiamate rimaste a metà (pagina chiusa mentre squillava) e domande di chi non c'è più
+    for (const [n, vecchio] of [['chiamate', x => Date.now() - ms(x.inizio) > 6e5], ['domande', (x, id) => !validi.has(id)]]) for (const [id, x] of Object.entries(await leggi(n))) if (vecchio(x, id)) fare.push(() => F.deleteDoc(D(n, id)));
     for (let k = 0; k < fare.length; k += 10) await Promise.all(fare.slice(k, k + 10).map(f => f().catch(e => console.warn('allinea:', e.message))));
     return fare.length;
   }
@@ -698,7 +713,7 @@ async function firebaseStore(cfg){
     },
     subscribeAll(cb){
       let R = {}, P = {}, cache = false, arrivato = false;   // mai mostrare numeri prima che arrivi l'elenco
-      const emit = () => { if (!arrivato) return; const b = migliori(P), d = {}; for (const [id, r] of Object.entries(R)) d[id] = unisci(unisci(r, b[r.rid]), b[id]); cb(d, cache); };
+      const emit = () => { if (!arrivato) return; const b = migliori(P), d = {}; const app = new Set(Object.values(P).filter(p => p.token).map(p => p.rid)); for (const [id, r] of Object.entries(R)) d[id] = { ...unisci(unisci(r, b[r.rid]), b[id]), app: app.has(portineria ? id : r.rid) }; cb(d, cache); };
       const u1 = F.onSnapshot(F.collection(db, portineria ? 'pubblici' : 'residenti'), { includeMetadataChanges: true }, qs => {
         R = {}; qs.forEach(s => R[s.id] = toObj(s)); cache = qs.metadata.fromCache; arrivato = true; if (!portineria) RS = R; emit();
         if (!portineria && !cache && !allineato) { allineato = true; allinea().catch(e => { allineato = false; console.warn('allinea:', e.message); }); }
@@ -742,9 +757,27 @@ async function firebaseStore(cfg){
       for (const id of rimossi) await this.rimuovi(id);
     },
     async rimuovi(id){
-      const rid = RS[id]?.rid, b = F.writeBatch(db); b.delete(D('residenti', id)); if (rid) for (const n of ['pubblici', 'contatti', 'avvisi']) b.delete(D(n, rid));
+      const rid = RS[id]?.rid, b = F.writeBatch(db); b.delete(D('residenti', id)); if (rid) for (const n of ['pubblici', 'contatti', 'avvisi', 'domande']) b.delete(D(n, rid));
       await b.commit(); if (rid) await pulisciPulsanti(rid).catch(() => {});
     },
+
+    /* ---------- una persona sola: domanda e chiamata nell'app ---------- */
+    async scriptGoogle(corpo){
+      if (!NOTIFICHE.invio) throw new Error('le notifiche non sono ancora attive.');
+      let r; try { r = await (await fetch(NOTIFICHE.invio, { method: 'POST', body: JSON.stringify({ ...corpo, token: await auth.currentUser.getIdToken() }), signal: AbortSignal.timeout(30000) })).json(); }
+      catch { throw new Error('non so se è partita. Controlla la rete e riprova.'); }
+      if (!r.ok) throw new Error(r.errore); return r;
+    },
+    ridDi: r => portineria ? r.id : r.rid,
+    async chiediUno(rid){ await F.runTransaction(db, async t => { t.set(D('domande', rid), { quando: F.serverTimestamp() }); }); await this.scriptGoogle({ tipo: 'dove', rid }); },
+    subscribeDomanda(rid, cb){ return F.onSnapshot(D('domande', rid), s => cb(s.exists() ? s.data({ serverTimestamps: 'estimate' }).quando?.toMillis() : 0), e => console.warn('domande:', e.message)); },
+    subscribeMiaDomanda(cb){ let u = null, via = false; (async () => { const rid = mioRid || (await F.getDoc(D('residenti', email))).data()?.rid; if (rid && !via) u = this.subscribeDomanda(rid, cb); })().catch(() => {}); return () => { via = true; u?.(); }; },
+    // indirizzi per collegare le due parti. Un server di appoggio (TURN) si aggiunge in config/chiamate, che legge solo lo staff
+    async ice(){ const base = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }]; try { const x = (await F.getDoc(D('config', 'chiamate'))).data()?.ice; return x ? base.concat(JSON.parse(x)) : base; } catch { return base; } },
+    async creaChiamata(rid, offerta){ const id = codiceCasuale(); await F.runTransaction(db, async t => { t.set(D('chiamate', id), { rid, nome: 'Residenza Preziosina', offerta, ice: JSON.stringify([{ urls: ['stun:stun.l.google.com:19302'] }]), stato: 'squilla', inizio: F.serverTimestamp() }); }); return id; },
+    suona(id){ return this.scriptGoogle({ tipo: 'chiama', id }); },
+    ascoltaChiamata(id, cb){ return F.onSnapshot(D('chiamate', id), s => s.exists() && cb(s.data()), e => console.warn('chiamata:', e.message)); },
+    chiudiChiamata(id, rid, squillava){ if (squillava) this.scriptGoogle({ tipo: 'fine', id, rid }).catch(() => {}); F.deleteDoc(D('chiamate', id)).catch(() => {}); },
 
     /* ---------- portineria: i numeri si aprono solo con un appello, che resta nel registro ---------- */
     async numeri(){
@@ -966,7 +999,7 @@ function viewResidente(){
     <main class="vista scorre" id="v-emergenza"></main><main class="vista scorre" id="v-widget"></main><main class="vista scorre" id="v-profilo"></main>
     <nav class="barra" aria-label="${T('Sezioni', 'Sections')}">${voci.map(([k, t]) => `<button data-v="${k}"><i>${ico(ICO[k])}</i>${t}</button>`).join('')}</nav></div>`;
   const st = $('.st'), palco = $('.palco');
-  let me = null, chiestaAlle = 0, pulsanti = [], prima = true, statoVisto = null, facciaVista = '', attesaDa = 0, fermo = 0, timerMsg, timerPasso;
+  let me = null, chiestaAlle = 0, chiestaTutti = 0, chiestaMe = 0, pulsanti = [], prima = true, statoVisto = null, facciaVista = '', attesaDa = 0, fermo = 0, timerMsg, timerPasso;
 
   /* sezioni: il tasto Indietro del telefono riporta a Stato */
   function mostra(k){
@@ -1027,11 +1060,12 @@ function viewResidente(){
     else if (fuori && ore >= 48) testo = T(`Risulti fuori da ${Math.floor(ore / 24)} giorni. Se sei già rientrato, tocca Rientro. Se resti via, controlla di aver compilato il registro assenze.`, `You have been out for ${Math.floor(ore / 24)} days. If you are already back, tap I'm back. If you are staying away, check that you filled in the absence register.`);
     else if (fuori && ore > ORE_DA_VERIFICARE) testo = T(`Risulti fuori da ${Math.floor(ore)} ore. Se sei già rientrato, tocca Rientro.`, `You have been out for ${Math.floor(ore)} hours. If you are already back, tap I'm back.`);
     else if (NATIVO && !me.ignoto && me.notifiche === false) { testo = T('Le notifiche sono bloccate. Se la residenza chiede dove sei, non te ne accorgi.', 'Notifications are blocked. If the residence asks where you are, you will not notice.'); bottone = T('Consenti', 'Allow'); fai = () => NATIVO.permesso(); }
+    else if (NATIVO && !me.ignoto && me.microfono === false) { testo = T("La residenza può chiamarti nell'app, senza sapere il tuo numero. Consenti il microfono?", 'The residence can call you in the app without knowing your number. Allow the microphone?'); bottone = T('Consenti', 'Allow'); fai = () => NATIVO.microfono(); }
     else if (PUSH_IPHONE() && Notification.permission === 'default') { testo = T('Vuoi una notifica quando la residenza chiede dove sei?', 'Do you want a notification when the residence asks where you are?'); bottone = T('Attiva', 'Turn on'); fai = attivaPush; }
     else if (NATIVO && me.faseAgg === 'scarico') testo = T("Scarico la versione nuova. Alla fine l'app si chiude: riaprila.", 'Downloading the new version. The app closes when it is done: open it again.');
     else if (NATIVO && !me.ignoto && me.nuova && !me.autoAgg) { testo = T("C'è una versione nuova dell'app.", 'There is a new version of the app.'); bottone = T('Aggiorna', 'Update'); fai = () => NATIVO.aggiornaApp(); }
     else if (NATIVO && !me.ignoto && me.autoPossibile && !me.autoAgg && !me.nonOra) { testo = T("Vuoi che l'app si aggiorni da sola?", 'Do you want the app to update by itself?'); bottone = T('Attiva', 'Turn on'); fai = () => NATIVO.aggiornaApp(); dopo = () => NATIVO.nonOra(); }
-    av.classList.toggle('calmo', !me.codiceNo && !me.attenta && /versione nuova|new version|aggiorni|by itself|notific/i.test(testo));
+    av.classList.toggle('calmo', !me.codiceNo && !me.attenta && /versione nuova|new version|aggiorni|by itself|notific|microf|microph/i.test(testo));
     av.hidden = !testo; av.classList.toggle('giallo', !!me.attenta && !me.codiceNo); av.textContent = testo;
     if (bottone) { const b = document.createElement('button'); b.textContent = bottone; b.onclick = fai; av.append(b); }
     if (dopo) { const b = document.createElement('button'); b.className = 'tenue'; b.textContent = T('Non ora', 'Not now'); b.onclick = dopo; av.append(b); }
@@ -1221,7 +1255,7 @@ function viewResidente(){
   });
   cleanup.push(unsub);
   if (!st.querySelector('#sw')) return;
-  if (!NATIVO) { cleanup.push(store.subscribeRichiesta(q => { chiestaAlle = q || 0; if (me) disegnaStato(); })); if (PUSH_IPHONE() && Notification.permission === 'granted') store.attivaPush().catch(() => {}); }
+  if (!NATIVO) { const ch = () => { chiestaAlle = Math.max(chiestaTutti, chiestaMe); if (me) disegnaStato(); }; cleanup.push(store.subscribeRichiesta(q => { chiestaTutti = q || 0; ch(); }), store.subscribeMiaDomanda(q => { chiestaMe = q || 0; ch(); })); if (PUSH_IPHONE() && Notification.permission === 'granted') store.attivaPush().catch(() => {}); }
   const rete = () => ridisegna(), t = setInterval(() => me && disegnaStato(), 5000);
   addEventListener('online', rete); addEventListener('offline', rete);
   cleanup.push(() => { removeEventListener('online', rete); removeEventListener('offline', rete); clearInterval(t); clearTimeout(timerMsg); clearTimeout(timerPasso); });
@@ -1330,6 +1364,68 @@ function viewStaff(){
       ${no ? `<p class="nota-r">Chi non risponde potrebbe essere dentro.</p>` : ''}<div class="tasti-r">${no ? `<button id="senza" aria-pressed="${filtro === 'senza'}">${filtro === 'senza' ? 'Mostra tutti' : `Vedi chi manca (${no})`}</button><button class="vuoto-b" id="ancora" ${mando ? 'disabled' : ''}>${mando ? 'Mando…' : 'Ricordalo a chi manca'}</button>` : ''}<button class="vuoto-b" id="chiudi-ri">Chiudi</button></div></section>`;
   }
 
+  /* ---------- una persona: telefono, chiamata nell'app, domanda "Dove sei?" ---------- */
+  const inApp = r => `<button data-voce ${r.app ? '' : 'hidden'}>${ico(ICO.tel, 22)}Chiama nell'app</button><button data-chiedi>${ico(ICO.campana, 22)}Chiedi dov'è</button>`;
+  function attivaInApp(d, id){
+    const R = () => data[id] && { ...data[id], id }, rid = R() && store.ridDi(R()), esito = d.querySelector('.esito'), bq = d.querySelector('[data-chiedi]'), bv = d.querySelector('[data-voce]');
+    if (!rid) { bq.hidden = bv.hidden = true; return () => {}; }
+    let q = 0, err = '';
+    const agg = () => { const r = R(); if (!r) return; bv.hidden = !r.app; const recente = q && Date.now() - q < 2 * 36e5;
+      esito.hidden = !err && !recente;
+      esito.textContent = err || (!recente ? '' : (r.aggiornato || 0) >= q ? `Ha risposto alle ${soloOra(r.aggiornato)}: ${r.stato === 'fuori' ? 'è fuori' : 'è dentro'}.` : `Chiesto alle ${soloOra(q)}. Non ha ancora risposto: potrebbe essere dentro.`); };
+    const u = store.subscribeDomanda(rid, x => { q = x || 0; agg(); }), t = setInterval(agg, 1000);
+    bq.onclick = async () => { bq.disabled = true; err = ''; try { await store.chiediUno(rid); } catch (x) { err = /permission/i.test(x.code || x.message) ? 'Aspetta qualche secondo prima di chiedere di nuovo.' : 'Notifica non arrivata: ' + x.message; } bq.disabled = false; agg(); };
+    bv.onclick = () => chiamaInApp(R(), rid);
+    return () => { u(); clearInterval(t); };
+  }
+  function contatta(id){
+    if (!data[id]) return; const r = { ...data[id], id }, tel = telDi(r), d = document.createElement('dialog'); d.className = 'fin persona contatta';
+    d.innerHTML = `<button class="chiudi" aria-label="Chiudi">${ico(ICO.x)}</button><h2>${esc(nomeCompleto(r))}</h2><p>Stanza ${esc(r.camera)}, ${pianoTesto(esc(r.piano))}. Risulta ${r.stato === 'fuori' ? 'fuori' : 'dentro'} ${daQuanto(r.aggiornato)}.</p>
+      ${tel ? `<a class="bt" href="${telHref(tel)}">${ico(ICO.tel, 22)}Telefona a ${esc(tel)}</a>` : ''}<div class="inapp">${inApp(r)}</div><p class="fascia esito" role="status" hidden></p>${P ? '' : '<div><button data-mod class="via">Modifica i dati</button></div>'}`;
+    document.body.append(d); const via = attivaInApp(d, id);
+    d.querySelector('.chiudi').onclick = () => d.close(); d.onclose = () => { via(); d.remove(); }; d.onclick = e => { if (e.target === d) d.close(); };
+    d.querySelector('[data-mod]')?.addEventListener('click', () => { d.close(); scheda1(id); });
+    d.showModal();
+  }
+  /* Chiamata vocale: chi chiama prepara l'offerta, il telefono risponde, poi l'audio va diretto tra i due (WebRTC). */
+  async function chiamaInApp(r, rid){
+    const d = document.createElement('dialog'); d.className = 'fin persona linea';
+    d.innerHTML = `<h2>${esc(nomeCompleto(r))}</h2><p class="st-l" role="status">Preparo la chiamata…</p><div class="inapp"><button data-muto aria-pressed="false">Muto</button><button data-fine class="rosso-l">Chiudi la chiamata</button></div><audio autoplay></audio>`;
+    document.body.append(d); d.oncancel = e => e.preventDefault(); d.showModal();
+    const stato = t => { d.querySelector('.st-l').textContent = t; }, voce = d.querySelector('audio');
+    let pc, mic, can, id, squilla = false, finita = false, inizio = 0, orologio, u, scade, persa;
+    const fine = t => { if (finita) return; finita = true; clearInterval(orologio); clearTimeout(scade); clearTimeout(persa); u?.();
+      try { can?.readyState === 'open' && can.send('fine'); } catch {}
+      if (id && !store.demo) store.chiudiChiamata(id, rid, squilla);
+      stato(t); d.querySelector('[data-muto]').hidden = true; const b = d.querySelector('[data-fine]'); b.textContent = 'Torna indietro'; b.onclick = () => d.close();
+      setTimeout(() => { mic?.getTracks().forEach(x => x.stop()); pc?.close(); }, 600); };
+    addEventListener('pagehide', () => fine(''), { once: true });
+    d.onclose = () => d.remove(); d.querySelector('[data-fine]').onclick = () => fine('Chiamata finita');
+    d.querySelector('[data-muto]').onclick = e => { const m = e.target.getAttribute('aria-pressed') !== 'true'; e.target.setAttribute('aria-pressed', m); mic?.getAudioTracks().forEach(x => x.enabled = !m); };
+    const segnaT = () => { const s = Math.floor((Date.now() - inizio) / 1000); stato(`In linea, ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`); };
+    const NO = 'Non risponde. Potrebbe essere dentro.';
+    if (store.demo) { stato('Squilla…'); return void setTimeout(() => { if (!finita) { inizio = Date.now(); orologio = setInterval(segnaT, 500); segnaT(); } }, 2500); }
+    try {
+      mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      pc = new RTCPeerConnection({ iceServers: await store.ice() }); can = pc.createDataChannel('c'); can.onmessage = m => m.data === 'fine' && fine('Ha chiuso la chiamata');
+      pc.ontrack = e => { voce.srcObject = e.streams[0] || new MediaStream([e.track]); voce.play().catch(() => {}); };
+      pc.onconnectionstatechange = () => { const s = pc.connectionState; clearTimeout(persa); if (finita) return;
+        if (s === 'connected') { if (!inizio) { inizio = Date.now(); orologio = setInterval(segnaT, 500); } segnaT(); }
+        else if (s === 'disconnected') { clearInterval(orologio); orologio = setInterval(() => pc.connectionState === 'connected' && segnaT(), 500); stato('Linea debole…'); persa = setTimeout(() => fine('Chiamata interrotta'), 8000); }
+        else if (s === 'failed') fine(inizio ? 'Chiamata interrotta' : 'Ha risposto, ma le due reti non si collegano. Usa il telefono o «Chiedi dov\'è».'); };
+      mic.getTracks().forEach(t => pc.addTrack(t, mic));
+      await pc.setLocalDescription(await pc.createOffer());
+      await new Promise(ok => { if (pc.iceGatheringState === 'complete') return ok(); setTimeout(ok, 3000); pc.addEventListener('icegatheringstatechange', () => pc.iceGatheringState === 'complete' && ok()); });
+      if (finita) return; id = await store.creaChiamata(rid, pc.localDescription.sdp); if (finita) return void store.chiudiChiamata(id, rid, false);
+      u = store.ascoltaChiamata(id, async x => { if (finita || !squilla) return;
+        if (x.stato === 'rifiutata') { squilla = false; fine('Ha rifiutato la chiamata. Potrebbe essere dentro.'); }
+        else if (x.stato === 'risposta' && !pc.currentRemoteDescription) { squilla = false; clearTimeout(scade); stato('Collego…'); try { await pc.setRemoteDescription({ type: 'answer', sdp: x.risposta }); } catch (e) { fine('Chiamata non riuscita: ' + e.message); }
+          scade = setTimeout(() => { if (!inizio) fine('Ha risposto, ma le due reti non si collegano. Usa il telefono o «Chiedi dov\'è».'); }, 20000); } });
+      squilla = true; stato('Chiamo…'); await store.suona(id); if (finita) return; if (squilla) stato('Squilla…');
+      if (squilla) scade = setTimeout(() => fine(NO), 40000);
+    } catch (e) { console.warn('chiamata:', e.name, e.message); fine(e.name === 'NotAllowedError' ? 'Consenti il microfono su questo dispositivo, poi richiama.' : e.name === 'NotFoundError' ? 'Questo dispositivo non ha un microfono.' : 'Chiamata non riuscita: ' + e.message); }
+  }
+
   /* ---------- Adesso ---------- */
   function adesso(){
     const el = E.adesso;
@@ -1354,9 +1450,9 @@ function viewStaff(){
     el.querySelector('#ver')?.addEventListener('click', () => { filtro = filtro === 'verifica' ? '' : 'verifica'; adesso(); });
     const vis = L.filter(r => trova(r) && (!filtro || (filtro === 'verifica' ? daVerificare(r) : filtro === 'senza' ? !risposto(r) : (r.stato === 'fuori' ? 'fuori' : 'dentro') === filtro)));
     el.querySelector('.lista').innerHTML = (vis.length
-      ? perPiano(vis, r => `<li><button class="apri" ${P ? 'disabled' : `data-m="${esc(r.id)}" aria-label="${esc(nomeCompleto(r))}, stanza ${esc(r.camera)}: vedi e modifica i dati"`}><span class="cam">${esc(r.camera)}</span><span class="chi-r"><b>${esc(nomeCompleto(r))}</b><small class="${aperta() && !risposto(r) ? 'segno' : ''}">${quandoR(r)}</small></span></button>${r.telefono ? `<a class="tel-b" href="${telHref(r.telefono)}" aria-label="Chiama ${esc(nomeCompleto(r))}">${ico(ICO.tel, 21)}</a>` : ''}<span class="etic ${r.stato === 'fuori' ? 'fuori' : 'dentro'}">${r.stato === 'fuori' ? 'Fuori' : 'Dentro'}</span></li>`)
+      ? perPiano(vis, r => `<li><button class="apri" data-c="${esc(r.id)}" aria-label="${esc(nomeCompleto(r))}, stanza ${esc(r.camera)}: contatta"><span class="cam">${esc(r.camera)}</span><span class="chi-r"><b>${esc(nomeCompleto(r))}</b><small class="${aperta() && !risposto(r) ? 'segno' : ''}">${quandoR(r)}</small></span></button>${r.telefono ? `<a class="tel-b" href="${telHref(r.telefono)}" aria-label="Chiama ${esc(nomeCompleto(r))}">${ico(ICO.tel, 21)}</a>` : ''}<span class="etic ${r.stato === 'fuori' ? 'fuori' : 'dentro'}">${r.stato === 'fuori' ? 'Fuori' : 'Dentro'}</span></li>`)
       : `<p class="vuoto">${!caricato ? 'Carico l\'elenco…' : L.length ? 'Nessuno con questo nome o stanza.' : cache ? 'Nessun dato salvato qui. Collegati a internet.' : 'L\'elenco è vuoto. Caricalo dalla sezione Elenco.'}</p>`);
-    el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => scheda1(b.dataset.m));
+    el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => contatta(b.dataset.c));
   }
 
   /* ---------- Appello ---------- */
@@ -1418,8 +1514,9 @@ function viewStaff(){
     const r = appello.attesi[id], tel = telDi({ id, ...r }), d = document.createElement('dialog'); d.className = 'fin persona';
     d.innerHTML = `<button class="chiudi" aria-label="Chiudi">${ico(ICO.x)}</button><h2>${esc(nomeCompleto(r))}</h2><p>Stanza ${esc(r.camera)}, ${pianoTesto(esc(r.piano))}. All'inizio risultava ${r.stato === 'fuori' ? 'fuori' : 'dentro'}.</p>
       ${tel ? `<a class="bt" href="${telHref(tel)}">${ico(ICO.tel, 22)}Telefona a ${esc(tel)}</a>` : `<p class="fascia">${P && !numeri ? 'Il numero non è ancora arrivato: serve internet.' : 'Non c\'è un numero di telefono. Chiedi a chi la conosce.'}</p>`}
-      <h3>Cosa hai saputo?</h3><div><button data-r="qui">È qui con noi</button><button data-r="fuori">È fuori, è confermato</button><button data-r="no">Non risponde</button></div>`;
-    d.querySelector('.chiudi').onclick = () => d.close(); d.onclose = () => d.remove(); d.onclick = e => { if (e.target === d) d.close(); };
+      <div class="inapp">${inApp(data[id] || {})}</div><p class="fascia esito" role="status" hidden></p><h3>Cosa hai saputo?</h3><div><button data-r="qui">È qui con noi</button><button data-r="fuori">È fuori, è confermato</button><button data-r="no">Non risponde</button></div>`;
+    const via = attivaInApp(d, id);
+    d.querySelector('.chiudi').onclick = () => d.close(); d.onclose = () => { via(); d.remove(); }; d.onclick = e => { if (e.target === d) d.close(); };
     d.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { d.close(); segna(id, b.dataset.r); });
     document.body.append(d); d.showModal();
   }

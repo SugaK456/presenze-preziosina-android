@@ -63,7 +63,7 @@ object Richiesta {
     fun controlla(c: Context) {
         if (!Prefs.collegato(c)) return
         val q = Prefs.chiave(c)?.let { "?key=" + URLEncoder.encode(it, "UTF-8") } ?: ""
-        val testo = leggi("https://firestore.googleapis.com/v1/projects/${Prefs.progetto(c)}/databases/(default)/documents/richieste/ultima$q") ?: return
+        val testo = leggi("${Rete.FIRESTORE}/v1/projects/${Prefs.progetto(c)}/databases/(default)/documents/richieste/ultima$q") ?: return
         val quando = try {
             Instant.parse(JSONObject(testo).getJSONObject("fields").getJSONObject("quando").getString("timestampValue")).toEpochMilli()
         } catch (_: Exception) { return }
@@ -93,10 +93,29 @@ object Notifiche {
             if (sp(c).getString("iscritta", null) != id)
                 FirebaseMessaging.getInstance().subscribeToTopic(ARGOMENTO)
                     .addOnSuccessListener { sp(c).edit().putString("iscritta", id).apply() }
+            // il codice del telefono va accanto al proprio pulsante: serve per la domanda a una sola persona e per le chiamate
+            FirebaseMessaging.getInstance().token.addOnSuccessListener { mandaToken(c, it) }
         } catch (_: Exception) { /* telefono senza servizi Google: la richiesta si vede aprendo l'app */ }
     }
 
+    /** Le notifiche sono configurate: ha senso chiedere il microfono per le chiamate */
+    fun attive(c: Context): Boolean = sp(c).getString("app", null) != null
+
+    fun mandaToken(c: Context, token: String) {
+        val codice = Prefs.codice(c) ?: return
+        val progetto = Prefs.progetto(c) ?: return
+        val segno = "$codice|$token"
+        if (sp(c).getString("token", null) == segno) return
+        Thread {
+            try {
+                val r = Rete.scrivi(progetto, Prefs.chiave(c), "pulsanti/$codice", JSONObject().put("token", JSONObject().put("stringValue", token)), listOf("token"))
+                if (r in 200..299) sp(c).edit().putString("token", segno).apply()
+            } catch (_: Exception) { /* alla prossima apertura */ }
+        }.start()
+    }
+
     fun spegni(c: Context) {
+        if (sp(c).getString("token", null) != null) { mandaToken(c, ""); sp(c).edit().remove("token").apply() }
         try { if (FirebaseApp.getApps(c).isNotEmpty()) FirebaseMessaging.getInstance().unsubscribeFromTopic(ARGOMENTO) } catch (_: Exception) { }
         sp(c).edit().remove("iscritta").apply()
     }
@@ -125,7 +144,11 @@ class App : Application() {
 
 class RicezioneNotifiche : FirebaseMessagingService() {
     override fun onMessageReceived(m: RemoteMessage) {
-        if (m.data["tipo"] == "dove") Richiesta.arriva(this, m.data["quando"]?.toLongOrNull() ?: return, conNotifica = true)
+        when (m.data["tipo"]) {
+            "dove" -> Richiesta.arriva(this, m.data["quando"]?.toLongOrNull() ?: return, conNotifica = true)
+            "chiama" -> Chiamata.arriva(this, m.data["id"] ?: return, m.data["nome"].orEmpty())
+            "fine" -> { val id = m.data["id"] ?: return; Chiamata.persa(this, id); ChiamataActivity.chiudi(id) }
+        }
     }
 
     override fun onNewToken(token: String) = Notifiche.rinnova(this)

@@ -140,6 +140,10 @@ service cloud.firestore {
         && request.resource.data.stato in ['dentro', 'fuori']
         && request.resource.data.aggiornato == request.time;
 
+      // L'app Android scrive qui il codice per ricevere notifiche e chiamate (chi conosce il codice del pulsante è quel telefono).
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['token'])
+        && request.resource.data.token is string && request.resource.data.token.size() <= 1000;
+
       // La direzione toglie l'email dai codici vecchi e mette il codice casuale.
       allow update: if isStaff() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rid', 'email']) && !('email' in request.resource.data);
 
@@ -156,6 +160,39 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['quando'])
         && request.resource.data.quando == request.time
         && (resource == null || request.time > resource.data.quando + duration.value(30, 's'));
+    }
+
+    // ---------------- domande/{rid} ----------------
+    // "Dove sei?" a una persona sola: solo l'ora della domanda. La legge anche l'interessato (sito su iPhone).
+    match /domande/{rid} {
+      allow read: if isPersonale() || (signedIn() && mioRid() == rid);
+      allow create, update: if isPersonale()
+        && request.resource.data.keys().hasOnly(['quando'])
+        && request.resource.data.quando == request.time
+        && (resource == null || request.time > resource.data.quando + duration.value(10, 's'));
+      allow delete: if isStaff();
+    }
+
+    // ---------------- chiamate/{id} ----------------
+    // Dura quanto la chiamata: serve solo a collegare i due dispositivi, l'audio non passa da qui.
+    // L'id è casuale e arriva solo al telefono chiamato: chi lo conosce può rispondere o rifiutare, una volta, entro 2 minuti.
+    match /chiamate/{id} {
+      allow get: if true;
+      allow list, delete: if isPersonale();
+      allow create: if isPersonale() && id.size() >= 24
+        && request.resource.data.keys().hasOnly(['rid', 'nome', 'offerta', 'ice', 'stato', 'inizio'])
+        && request.resource.data.rid is string && request.resource.data.rid.size() <= 64
+        && request.resource.data.nome is string && request.resource.data.nome.size() <= 60
+        && request.resource.data.offerta is string && request.resource.data.offerta.size() <= 30000
+        && request.resource.data.ice is string && request.resource.data.ice.size() <= 2000
+        && request.resource.data.stato == 'squilla' && request.resource.data.inizio == request.time;
+      allow update: if resource.data.stato == 'squilla' && request.time < resource.data.inizio + duration.value(2, 'm')
+        && ((request.resource.data.stato == 'risposta' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stato', 'risposta'])
+              && request.resource.data.risposta is string && request.resource.data.risposta.size() <= 30000)
+          || (request.resource.data.stato == 'rifiutata' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stato'])));
+    }
+    match /config/{doc} {
+      allow get: if isPersonale();
     }
 
     // ---------------- avvisi/{rid} ----------------
