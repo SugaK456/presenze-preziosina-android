@@ -1295,7 +1295,7 @@ function viewResidente(){
   // iPhone con le notifiche attive: promemoria agli orari fissi. null = non ancora saputo
   let promI = null;
   const iphonePronto = () => PUSH_IPHONE() && Notification.permission === 'granted';
-  const leggiPromI = () => iphonePronto() && store.statoPush?.().then(x => { promI = x; if (me && sezione === 'profilo') disegnaProfilo(); }).catch(() => {});
+  const leggiPromI = () => iphonePronto() && store.statoPush?.().then(x => { promI = x; if (me) disegnaProfilo(); }).catch(() => {});
   const promemoriaIphone = () => promI == null ? '' : `<section class="blocco"><button class="riga-sw" id="promi" role="switch" aria-checked="${promI}"><span><b>${T('Promemoria', 'Reminders')}</b><small>${T('Verso le 9, 13, 18:30 e 22 ti chiede se sei ancora dentro o fuori', 'Around 9:00, 13:00, 18:30 and 22:00 it asks if you are still in or out')}</small></span><i></i></button><p class="nota" style="margin-top:12px">${T('Se la residenza chiede dove sei, la notifica arriva comunque.', 'If the residence asks where you are, that notification always arrives.')}</p></section>`;
   // App Android: questo telefono riceve domande e chiamate? Se no, dice perché.
   function pronto(){
