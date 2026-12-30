@@ -171,6 +171,7 @@ object Aggiorna {
 class AggiornaWorker(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val c = applicationContext
+        try { Wifi.avvia(c); Wifi.controlla(c) } catch (_: Exception) { }
         try { Notifiche.scarica(c); Notifiche.permessi(c) } catch (_: Exception) { /* al prossimo giro */ }
         try {
             Aggiorna.cerca(c)

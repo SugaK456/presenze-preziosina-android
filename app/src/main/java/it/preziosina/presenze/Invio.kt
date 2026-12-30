@@ -88,6 +88,7 @@ object Azioni {
         val codice = Prefs.codice(ctx) ?: return
         val progetto = Prefs.progetto(ctx) ?: return
         val mio = numero.incrementAndGet()
+        Wifi.togliAvviso(ctx)
         Promemoria.chiudi(ctx)   // premere un pulsante = stato controllato: la tessera torna del suo colore
         Prefs.setUltimo(ctx, stato, "invio")
         PresenzeWidget.aggiornaTutti(ctx)

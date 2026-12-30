@@ -126,6 +126,7 @@ class MainActivity : Activity() {
         val c = applicationContext
         Thread {
             try { Richiesta.controlla(c) } catch (_: Exception) { }
+            try { Wifi.avvia(c); Wifi.controlla(c) } catch (_: Exception) { }
             try { Notifiche.scarica(c) } catch (_: Exception) { }
             try { Notifiche.permessi(c) } catch (_: Exception) { }
             aggiorna()
@@ -342,6 +343,7 @@ class MainActivity : Activity() {
             put("orari", JSONArray(Promemoria.ORARI.map { (h, m) -> "%02d:%02d".format(h, m) }))
             put("versione", Aggiorna.nome(c)); put("nuova", Aggiorna.disponibile(c)); put("autoAgg", Aggiorna.automatica(c))
             put("autoPossibile", Aggiorna.possibile()); put("faseAgg", Aggiorna.fase(c)); put("nonOra", Prefs.sp(c).getBoolean("agg_non_ora", false))
+            put("wifi", Wifi.stato(c))
             put("daDirezione", Prefs.sp(c).getBoolean("da_direzione", false))
             put("chiamate", Notifiche.diagnosi(c)); put("microfonoSi", checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
             put("serveMicrofono", Notifiche.serveMicrofono(c))
@@ -380,6 +382,13 @@ class MainActivity : Activity() {
                 requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 8)
             }
         }
+        @JavascriptInterface fun wifi(si: Boolean) { Thread { Wifi.setAttivo(c, si); runOnUiThread { aggiorna() } }.start() }
+        @JavascriptInterface fun wifiImpara() { Thread {
+            if (!Wifi.impara(c)) Azioni.avviso(c, Prefs.t(c, "Non sei collegato a un Wi-Fi", "You are not on Wi-Fi"))
+            else if (!Wifi.attivo(c)) Wifi.setAttivo(c, true)
+            runOnUiThread { aggiorna() }
+        }.start() }
+        @JavascriptInterface fun wifiDimentica() { Wifi.setAttivo(c, false); Wifi.dimentica(c); runOnUiThread { aggiorna() } }
         @JavascriptInterface fun riprovaNotifiche() {
             Thread { Notifiche.riprova(c); for (i in 1..8) { Thread.sleep(1500); runOnUiThread { aggiorna() }; if (Notifiche.diagnosi(c) != "attesa") break } }.start()
         }

@@ -61,7 +61,7 @@ object Promemoria {
     }
 
     /** Sveglia puntuale; se il telefono non la concede, una normale (può arrivare in ritardo). */
-    private fun sveglia(am: AlarmManager, quando: Long, pi: PendingIntent) {
+    internal fun sveglia(am: AlarmManager, quando: Long, pi: PendingIntent) {
         try {
             if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
                 am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, quando, pi)
@@ -186,7 +186,7 @@ class PromemoriaReceiver : BroadcastReceiver() {
             }
             Promemoria.AZ_CAMBIA -> {
                 val stato = i.getStringExtra("stato") ?: return
-                Promemoria.chiudi(c)
+                Promemoria.chiudi(c); Wifi.togliAvviso(c)
                 val pr = goAsync()
                 Thread { try { Azioni.inviaOraOInCoda(c, stato) } finally { pr.finish() } }.start()
             }
@@ -201,5 +201,7 @@ class AvvioReceiver : BroadcastReceiver() {
         Aggiorna.programma(c)
         Promemoria.programma(c)
         PresenzeWidget.aggiornaTutti(c)
+        val pr = goAsync()
+        Thread { try { Wifi.avvia(c); Wifi.controlla(c) } catch (_: Exception) { } finally { pr.finish() } }.start()
     }
 }

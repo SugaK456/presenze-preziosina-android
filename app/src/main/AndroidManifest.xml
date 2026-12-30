@@ -101,6 +101,10 @@
             android:taskAffinity="it.preziosina.presenze.chiamata" />
 
         <receiver
+            android:name=".WifiReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".ChiamataReceiver"
             android:exported="false" />
 
