@@ -31,6 +31,7 @@ object Wifi {
     private const val CANALE = "wifi"
     const val NOTIFICA_ID = 46
     private const val ATTESA_MS = 10L * 60L * 1000L
+    private const val GIRO_MS = 15L * 60L * 1000L
     private val TURNO = Any()
 
     private data class Rete(val gateway: String, val prefisso: Int, val dns: List<String>, val dominio: String) {
@@ -66,13 +67,28 @@ object Wifi {
             // è Android ad aggiungere la rete trovata. L'intent è esplicito, verso questa app.
             (if (!modificabile) PendingIntent.FLAG_IMMUTABLE else if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0))
 
-    /** All'apertura, dopo un riavvio, dopo un aggiornamento. Android avvisa anche ad app chiusa. */
+    /** All'apertura, dopo un riavvio, dopo un aggiornamento: poi [controlla] rimette avviso e sveglia. */
     fun avvia(c: Context) {
+        if (attivo(c) && Prefs.collegato(c)) return
+        togliAttesa(c)
+        c.getSystemService(AlarmManager::class.java)?.cancel(intento(c, AZ_CONTROLLO, 121, false))
+    }
+
+    private fun togliAttesa(c: Context) {
         val cm = c.getSystemService(ConnectivityManager::class.java) ?: return
-        val pi = intento(c, AZ_RETE, 120, true)
-        try { cm.unregisterNetworkCallback(pi) } catch (_: Exception) { }
-        if (!attivo(c) || !Prefs.collegato(c)) return c.getSystemService(AlarmManager::class.java)?.cancel(intento(c, AZ_CONTROLLO, 121, false)) ?: Unit
-        try { cm.registerNetworkCallback(NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), pi) }
+        for (n in 0..1) try { cm.unregisterNetworkCallback(intento(c, AZ_RETE, 130 + n, true)) } catch (_: Exception) { }
+    }
+
+    /**
+     * Chiede ad Android di avvisare al prossimo Wi-Fi, anche ad app chiusa. Vale per un solo avviso, poi Android la toglie
+     * qualche secondo dopo: per questo ogni volta si usa l'altro dei due intenti, che quella pulizia non tocca.
+     */
+    private fun aspettaWifi(c: Context) {
+        val cm = c.getSystemService(ConnectivityManager::class.java) ?: return
+        val n = 1 - Prefs.sp(c).getInt("wifi_turno", 0)
+        Prefs.sp(c).edit().putInt("wifi_turno", n).apply()
+        togliAttesa(c)
+        try { cm.registerNetworkCallback(NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), intento(c, AZ_RETE, 130 + n, true)) }
         catch (e: Exception) { scrivi(c, "Errore: ${e.message}") }
     }
 
@@ -101,10 +117,12 @@ object Wifi {
     fun controlla(c: Context) = synchronized(TURNO) {
         if (!attivo(c) || !Prefs.collegato(c) || reti(c).isEmpty()) return@synchronized
         val sp = Prefs.sp(c); val ora = System.currentTimeMillis()
-        val qui = adesso(c)?.let { it.impronta in reti(c) } == true
+        val rete = adesso(c)
+        val qui = rete != null && rete.impronta in reti(c)
         val era = sp.getBoolean("wifi_dentro", false)
         // la residenza ha appena chiesto "dove sei?": deve rispondere la persona, non il Wi-Fi
         val chiesta = Richiesta.aperta(c)
+        if (rete == null) aspettaWifi(c)
         when {
             qui -> {
                 sp.edit().remove("wifi_perso").apply()
@@ -119,9 +137,11 @@ object Wifi {
                     ora - perso < ATTESA_MS - 5000 -> sveglia(c, perso + ATTESA_MS)
                     // telefono immobile da tempo: più facile che il Wi-Fi dorma che la persona sia uscita
                     fermo || chiesta -> sveglia(c, ora + ATTESA_MS)
-                    else -> { sp.edit().putBoolean("wifi_dentro", false).remove("wifi_perso").apply(); segna(c, "fuori") }
+                    else -> { sp.edit().putBoolean("wifi_dentro", false).remove("wifi_perso").apply(); segna(c, "fuori"); sveglia(c, ora + GIRO_MS) }
                 }
             }
+            // lontano dalla residenza: su un altro Wi-Fi Android non avvisa del cambio di rete, quindi si riguarda ogni tanto
+            else -> sveglia(c, ora + GIRO_MS)
         }
     }
 
