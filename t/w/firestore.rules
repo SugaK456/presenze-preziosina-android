@@ -143,6 +143,11 @@ service cloud.firestore {
       // L'app Android scrive qui il codice per ricevere notifiche e chiamate (chi conosce il codice del pulsante è quel telefono).
       allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['token'])
         && request.resource.data.token is string && request.resource.data.token.size() <= 1000;
+      // Il telefono legge il proprio documento (serve il codice segreto) per sapere se la persona ha dato il numero, e dice se ha i permessi.
+      allow get: if codice.size() >= 24;
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['notifiche', 'microfono'])
+        && request.resource.data.notifiche is bool && request.resource.data.microfono is bool;
+      allow update: if isStaff() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['conNumero']) && request.resource.data.conNumero is bool;
 
       // La direzione toglie l'email dai codici vecchi e mette il codice casuale.
       allow update: if isStaff() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rid', 'email']) && !('email' in request.resource.data);

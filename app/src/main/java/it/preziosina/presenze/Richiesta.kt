@@ -49,7 +49,7 @@ object Richiesta {
         Azioni.inviaOraOInCoda(c, Prefs.stato(c) ?: return, messaggi)
     }
 
-    private fun leggi(indirizzo: String): String? {
+    internal fun leggi(indirizzo: String): String? {
         val con = URL(indirizzo).openConnection() as HttpURLConnection
         con.connectTimeout = 8000
         con.readTimeout = 8000
@@ -82,9 +82,10 @@ object Notifiche {
 
     /** Va richiamata a ogni avvio del processo, anche quando lo sveglia una notifica. */
     fun avvia(c: Context) {
-        val id = sp(c).getString("app", null) ?: return
-        val chiave = Prefs.chiave(c) ?: return
-        val progetto = Prefs.progetto(c) ?: return
+        if (!Prefs.collegato(c)) return
+        val id = sp(c).getString("app", null) ?: return motivo(c, "sito")
+        val chiave = Prefs.chiave(c) ?: return motivo(c, "link")
+        val progetto = Prefs.progetto(c) ?: return motivo(c, "link")
         try {
             synchronized(this) {
                 if (FirebaseApp.getApps(c).isEmpty()) FirebaseApp.initializeApp(c.applicationContext, FirebaseOptions.Builder()
@@ -95,7 +96,41 @@ object Notifiche {
                     .addOnSuccessListener { sp(c).edit().putString("iscritta", id).apply() }
             // il codice del telefono va accanto al proprio pulsante: serve per la domanda a una sola persona e per le chiamate
             FirebaseMessaging.getInstance().token.addOnSuccessListener { mandaToken(c, it) }
-        } catch (_: Exception) { /* telefono senza servizi Google: la richiesta si vede aprendo l'app */ }
+                .addOnFailureListener { motivo(c, "google " + (it.message ?: it.javaClass.simpleName).take(160)) }
+        } catch (e: Exception) { motivo(c, "google " + (e.message ?: e.javaClass.simpleName).take(160)) }   // per esempio un telefono senza servizi Google
+    }
+
+    private fun motivo(c: Context, m: String) { sp(c).edit().putString("motivo", m).apply() }
+
+    /** Vuoto: questo telefono è pronto per domande e chiamate. Altrimenti il motivo, che si legge nel Profilo. */
+    fun diagnosi(c: Context): String = sp(c).getString("motivo", null) ?: if (sp(c).getString("token", null) != null) "" else "attesa"
+
+    /** Rifà tutto da capo. Fuori dal thread principale. */
+    fun riprova(c: Context) {
+        sp(c).edit().remove("token").remove("iscritta").putString("motivo", "attesa").apply()
+        try { scarica(c) } catch (_: Exception) { motivo(c, "rete") }
+    }
+
+    /** Il microfono si chiede solo a chi non ha dato il numero. Finché non si sa, non si chiede. */
+    fun serveMicrofono(c: Context): Boolean = attive(c) && sp(c).getBoolean("senzaNumero", false)
+
+    /** Legge se la persona ha dato il numero e dice allo staff se notifiche e microfono sono consentiti (due sì/no). Fuori dal thread principale. */
+    fun permessi(c: Context) {
+        if (!attive(c)) return
+        val codice = Prefs.codice(c) ?: return
+        val progetto = Prefs.progetto(c) ?: return
+        val q = Prefs.chiave(c)?.let { "?key=" + URLEncoder.encode(it, "UTF-8") } ?: ""
+        Richiesta.leggi("${Rete.FIRESTORE}/v1/projects/$progetto/databases/(default)/documents/pulsanti/$codice$q")?.let {
+            val campo = JSONObject(it).optJSONObject("fields")?.optJSONObject("conNumero")
+            if (campo != null) sp(c).edit().putBoolean("senzaNumero", !campo.optBoolean("booleanValue", true)).apply()
+        }
+        val n = c.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() ?: true
+        val m = c.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val segno = "$codice|$n|$m"
+        if (sp(c).getString("permessi", null) == segno) return
+        val r = Rete.scrivi(progetto, Prefs.chiave(c), "pulsanti/$codice", JSONObject()
+            .put("notifiche", JSONObject().put("booleanValue", n)).put("microfono", JSONObject().put("booleanValue", m)), listOf("notifiche", "microfono"))
+        if (r in 200..299) sp(c).edit().putString("permessi", segno).apply()
     }
 
     /** Le notifiche sono configurate: ha senso chiedere il microfono per le chiamate */
@@ -105,25 +140,25 @@ object Notifiche {
         val codice = Prefs.codice(c) ?: return
         val progetto = Prefs.progetto(c) ?: return
         val segno = "$codice|$token"
-        if (sp(c).getString("token", null) == segno) return
+        if (sp(c).getString("token", null) == segno) return motivo(c, "")
         Thread {
             try {
                 val r = Rete.scrivi(progetto, Prefs.chiave(c), "pulsanti/$codice", JSONObject().put("token", JSONObject().put("stringValue", token)), listOf("token"))
-                if (r in 200..299) sp(c).edit().putString("token", segno).apply()
-            } catch (_: Exception) { /* alla prossima apertura */ }
+                if (r in 200..299) sp(c).edit().putString("token", segno).putString("motivo", "").apply() else motivo(c, "dati $r")
+            } catch (_: Exception) { motivo(c, "rete") }   // si riprova alla prossima apertura
         }.start()
     }
 
     fun spegni(c: Context) {
         if (sp(c).getString("token", null) != null) { mandaToken(c, ""); sp(c).edit().remove("token").apply() }
         try { if (FirebaseApp.getApps(c).isNotEmpty()) FirebaseMessaging.getInstance().unsubscribeFromTopic(ARGOMENTO) } catch (_: Exception) { }
-        sp(c).edit().remove("iscritta").apply()
+        sp(c).edit().remove("iscritta").remove("motivo").remove("permessi").remove("senzaNumero").apply()
     }
 
     /** Legge notifiche.js dal sito. Fuori dal thread principale. */
     @Throws(IOException::class)
     fun scarica(c: Context) {
-        val id = ID.find(Richiesta.leggiConfigurazione(c) ?: return)?.groupValues?.get(1) ?: return
+        val id = ID.find(Richiesta.leggiConfigurazione(c) ?: return)?.groupValues?.get(1) ?: return motivo(c, "sito")
         if (id != sp(c).getString("app", null)) sp(c).edit().putString("app", id).apply()
         avvia(c)
     }

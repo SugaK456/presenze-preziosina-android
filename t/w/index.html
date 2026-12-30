@@ -232,6 +232,11 @@ button{font:inherit;cursor:pointer}
 @media (min-width:560px){body.studente{background:#0D3A2B}}
 @media (max-height:640px){.azione{min-height:74px}.azione b{font-size:29px}.agisci{padding-top:10px}.quando{margin-top:4px!important}}
 @media (prefers-reduced-motion:reduce){.st *,.st{animation:none!important;transition:none!important}}
+
+.guida.perm h2{margin-top:auto;font-size:clamp(30px,8.6vw,38px)}.guida.perm ul{list-style:none;margin:26px 0 auto;padding:0;display:grid;gap:14px}
+.guida.perm li{background:rgba(255,255,255,.1);border-radius:20px;padding:18px;display:grid;gap:14px}.guida.perm b{font:700 21px Gabarito,sans-serif}
+.guida.perm p{font-size:17px;margin:4px 0 0;min-height:0}.guida.perm .bt{width:100%;min-height:52px}.fatto-p{font-weight:700;color:#7FDBB6}
+.guida .dopo{background:none;border:0;color:#fff;font:600 18px Figtree,sans-serif;min-height:52px;margin-top:18px;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
 /* ---------- App dello staff ---------- */
 .st.sf{max-width:none}
 .corpo-sf{flex:1;min-height:0;display:flex;flex-direction:column}
@@ -401,6 +406,9 @@ button.fascia{cursor:pointer}.fascia.rossa{background:var(--r);color:#fff;font-w
 .linea .st-l{font-size:20px;min-height:58px}
 .linea .rosso-l{background:#C2372E!important;color:#fff!important}
 .linea [aria-pressed=true]{background:#F5B82E!important}
+
+.persona .no-app{grid-column:1/-1;margin:0!important;font-size:15px}.persona .no-app[hidden]{display:none}
+.telefoni ul{list-style:none;margin:10px 0 22px;padding:0}.telefoni li{display:flex;gap:14px;padding:9px 0;border-bottom:1px solid #E3E6E4;font-size:17px}.telefoni li b{min-width:44px}.telefoni h3{margin-top:18px}
 </style>
 </head>
 <body>
@@ -539,7 +547,7 @@ function demoStore(){
     subscribeAll(cb){
       const f = d => { const P = puls(), b = {}; for (const p of Object.values(P)) if (!b[p.email] || p.aggiornato > b[p.email].aggiornato) b[p.email] = p;
         const out = {}; for (const [id, r] of Object.entries(d)) out[id] = unisci(r, b[id]); cb(out, false); };
-      const g = d => f(ctx.portineria ? Object.fromEntries(Object.entries(d).map(([k, { telefono, ...r }]) => [k, { ...r, app: Number(r.camera) % 2 === 1 }])) : Object.fromEntries(Object.entries(d).map(([k, r]) => [k, { ...r, app: Number(r.camera) % 2 === 1 }])));
+      const g = d => f(ctx.portineria ? Object.fromEntries(Object.entries(d).map(([k, { telefono, ...r }]) => [k, { ...r, app: Number(r.camera) % 2 === 1 }])) : Object.fromEntries(Object.entries(d).map(([k, r]) => [k, { ...r, app: Number(r.camera) % 2 === 1, notifiche: Number(r.camera) % 5 !== 0, microfono: false }])));
       listeners.add(g); g(all()); return () => listeners.delete(g); },
     subscribeMine(cb){
       const f = d => { const me = d[localStorage.getItem(ME)]; if (!me) return cb(null);
@@ -563,10 +571,10 @@ function demoStore(){
     async rimuovi(id){ const d = all(); delete d[id]; save(d); },
     async loginStaff(){ location.hash = '#staff'; }, async cambiaPassword(){},
     async cambiaEmail(vecchia, { id, ...rec }){ const d = all(), v = d[vecchia]; delete d[vecchia]; d[id] = { ...v, ...rec }; if (localStorage.getItem(ME) === vecchia) localStorage.setItem(ME, id); save(d); },
-    ridDi: r => r.id, subscribeMiaDomanda(){ return () => {}; },
+    async iphone(){ return new Set(Object.keys(all()).filter((_, i) => i % 4 === 1)); }, ridDi: r => r.id, subscribeMiaDomanda(){ return () => {}; },
     async chiediUno(id){ sessionStorage.setItem('dm' + id, Date.now()); emit(); setTimeout(() => { const d = all(); if (d[id]) { d[id].aggiornato = Date.now(); save(d); } }, 2500); },
     subscribeDomanda(id, cb){ const f = () => cb(Number(sessionStorage.getItem('dm' + id)) || 0); listeners.add(f); f(); return () => listeners.delete(f); },
-    async numeri(){ await new Promise(r => setTimeout(r, 600)); const o = {}; for (const [k, r] of Object.entries(all())) o[k] = r.telefono || ''; return o; }, chiudiAppello(){},
+    async numeri(){ await new Promise(r => setTimeout(r, 2500)); const o = {}; for (const [k, r] of Object.entries(all())) o[k] = r.telefono || ''; return o; }, chiudiAppello(){},
     async portinerie(){ return { account: JSON.parse(localStorage.getItem('preziosina_demo_port') || '[]'), registro: [{ nome: 'portineria', inizio: Date.now() - 864e5, fine: Date.now() - 864e5 + 9 * 6e4 }] }; },
     async creaPortineria(mail){ const l = JSON.parse(localStorage.getItem('preziosina_demo_port') || '[]'); l.push({ id: mail, nome: mail.split('@')[0] }); localStorage.setItem('preziosina_demo_port', JSON.stringify(l)); },
     async togliPortineria(id){ localStorage.setItem('preziosina_demo_port', JSON.stringify(JSON.parse(localStorage.getItem('preziosina_demo_port') || '[]').filter(x => x.id !== id))); },
@@ -637,7 +645,13 @@ async function firebaseStore(cfg){
     for (let k = 0; k < fare.length; k += 10) await Promise.all(fare.slice(k, k + 10).map(f => f().catch(e => console.warn('allinea:', e.message))));
     return fare.length;
   }
-  let allineato = false;
+  let allineato = false; const segnati = new Map();
+  /* Accanto al codice di ogni telefono: ha dato il numero, sì o no (mai il numero). L'app chiede il microfono solo a chi non l'ha dato. */
+  function segnaNumeri(R, P){
+    const con = {}; for (const r of Object.values(R)) if (r.rid) con[r.rid] = !!String(r.telefono ?? '').trim();
+    for (const [c, p] of Object.entries(P)) { const v = con[p.rid]; if (v === undefined || p.conNumero === v || segnati.get(c) === v) continue;
+      segnati.set(c, v); F.updateDoc(D('pulsanti', c), { conNumero: v }).catch(e => { segnati.delete(c); console.warn('numeri:', e.message); }); }
+  }
   return {
     demo: false,
     projectId: cfg.projectId,
@@ -713,7 +727,7 @@ async function firebaseStore(cfg){
     },
     subscribeAll(cb){
       let R = {}, P = {}, cache = false, arrivato = false;   // mai mostrare numeri prima che arrivi l'elenco
-      const emit = () => { if (!arrivato) return; const b = migliori(P), d = {}; const app = new Set(Object.values(P).filter(p => p.token).map(p => p.rid)); for (const [id, r] of Object.entries(R)) d[id] = { ...unisci(unisci(r, b[r.rid]), b[id]), app: app.has(portineria ? id : r.rid) }; cb(d, cache); };
+      const emit = () => { if (!arrivato) return; const b = migliori(P), d = {}; const tl = {}; for (const p of Object.values(P)) if (p.token) { const x = tl[p.rid] ||= {}; x.app = true; x.notifiche ||= p.notifiche !== false; x.microfono ||= !!p.microfono; } for (const [id, r] of Object.entries(R)) d[id] = { ...unisci(unisci(r, b[r.rid]), b[id]), app: false, ...tl[portineria ? id : r.rid] }; cb(d, cache); if (!portineria && !cache) segnaNumeri(R, P); };
       const u1 = F.onSnapshot(F.collection(db, portineria ? 'pubblici' : 'residenti'), { includeMetadataChanges: true }, qs => {
         R = {}; qs.forEach(s => R[s.id] = toObj(s)); cache = qs.metadata.fromCache; arrivato = true; if (!portineria) RS = R; emit();
         if (!portineria && !cache && !allineato) { allineato = true; allinea().catch(e => { allineato = false; console.warn('allinea:', e.message); }); }
@@ -768,6 +782,7 @@ async function firebaseStore(cfg){
       catch { throw new Error('non so se è partita. Controlla la rete e riprova.'); }
       if (!r.ok) throw new Error(r.errore); return r;
     },
+    async iphone(){ return new Set((await F.getDocs(F.collection(db, 'avvisi'))).docs.map(d => d.id)); },
     ridDi: r => portineria ? r.id : r.rid,
     async chiediUno(rid){ await F.runTransaction(db, async t => { t.set(D('domande', rid), { quando: F.serverTimestamp() }); }); await this.scriptGoogle({ tipo: 'dove', rid }); },
     subscribeDomanda(rid, cb){ return F.onSnapshot(D('domande', rid), s => cb(s.exists() ? s.data({ serverTimestamps: 'estimate' }).quando?.toMillis() : 0), e => console.warn('domande:', e.message)); },
@@ -1184,23 +1199,33 @@ function viewResidente(){
     return `<section class="blocco"><h2>${T('Aggiornamenti', 'Updates')}</h2><p>${s}</p>${b ? `<button class="bt chiaro" id="agg" style="margin-top:14px">${b}</button>` : ''}<p class="nota" style="margin-top:12px">${T('Versione', 'Version')} ${esc(me.versione)}</p></section>`;
   }
 
+  // App Android: questo telefono riceve domande e chiamate? Se no, dice perché.
+  function pronto(){
+    if (me.chiamate == null) return '';
+    const m = me.chiamate, serve = me.serveMicrofono, ok = !m && me.notifiche && (me.microfonoSi || !serve), r = (si, t) => `<div><dt>${t}</dt><dd>${si}</dd></div>`, si = T('Sì', 'Yes'), no = 'No';
+    const perche = !m ? '' : m === 'attesa' ? T('Sto collegando il telefono, ci vuole qualche secondo.', 'Connecting this phone, it takes a few seconds.') : m === 'rete' ? T('Manca la rete. Riprova quando sei online.', 'You are offline. Try again when connected.')
+      : m === 'link' ? T("Ricollega l'app: apri il sito e tocca «Collega l'app».", 'Link the app again: open the website and tap “Link the app”.') : m === 'sito' ? T("Le notifiche non sono ancora attive sul sito della residenza (manca appAndroid).", 'Notifications are not active on the residence website yet (appAndroid is missing).')
+      : m.startsWith('dati') ? T('Il database ha rifiutato questo telefono. Codice ', 'The database refused this phone. Code ') + esc(m.slice(5)) + '.' : T('Google non registra questo telefono: ', 'Google cannot register this phone: ') + esc(m.slice(7));
+    return `<section class="blocco"><h2>${T('Notifiche e chiamate', 'Notifications and calls')}</h2><dl class="dati">${r(m ? no : si, T('Telefono registrato', 'Phone registered'))}${r(me.notifiche ? si : no, T('Notifiche consentite', 'Notifications allowed'))}${serve || me.microfonoSi ? r(me.microfonoSi ? si : no, T('Microfono consentito', 'Microphone allowed')) : ''}</dl>
+      ${perche ? `<p class="nota" style="margin-top:12px">${perche}</p>` : ''}${ok ? '' : `<button class="bt chiaro" id="ripr" style="margin-top:14px">${m ? T('Riprova', 'Try again') : !me.notifiche ? T('Consenti le notifiche', 'Allow notifications') : T('Consenti il microfono', 'Allow the microphone')}</button>`}</section>`;
+  }
   function disegnaProfilo(){
     const el = $('#v-profilo'), fuori = me.stato === 'fuori', ul = a => `<ul>${a.map(x => `<li>${x}</li>`).join('')}</ul>`;
     const collegamento = `<section class="blocco"><h2>${T('App collegata', 'App linked')}</h2><p>${me.nome ? T("C'è un errore nei tuoi dati? Dillo in reception, poi ricollega l'app dal sito.", 'Something wrong in your details? Tell reception, then link the app again from the website.') : T("Per vedere qui nome e piano, apri il sito e tocca di nuovo «Collega l'app».", 'To see your name and floor here, open the website and tap “Link the app” again.')}</p>
         <button class="bt chiaro" id="sito" style="margin-top:14px">${T('Apri il sito', 'Open the website')}</button>
-        <p class="nota" style="margin-top:12px">${T("Se cambi stato dal sito, qui non lo vedi: l'app mostra l'ultimo tocco fatto da questo telefono.", 'If you change your status on the website, you will not see it here: the app shows the last tap made on this phone.')}</p></section>${aggiornamenti()}`;
+        <p class="nota" style="margin-top:12px">${T("Se cambi stato dal sito, qui non lo vedi: l'app mostra l'ultimo tocco fatto da questo telefono.", 'If you change your status on the website, you will not see it here: the app shows the last tap made on this phone.')}</p></section>${pronto()}${aggiornamenti()}`;
     el.innerHTML = `<div class="capo"><h1>${T('Il tuo profilo', 'Your profile')}</h1><div class="badge2 ${fuori ? 'fuori' : ''}"><svg class="faccia" viewBox="-72 -127 60 68" aria-hidden="true"><g>${personaggio(fuori ? 'fuori' : 'dentro', '')}</g></svg><div><b>${esc(nomeCompleto(me))}</b><div class="num">${esc(me.camera)}</div><small>${T('Stanza', 'Room')}${me.piano != null && me.piano !== '' ? ', ' + pianoTesto(esc(me.piano)) : ''}</small></div></div></div>
       ${NATIVO ? collegamento : `<section class="blocco"><h2>${T('I tuoi dati', 'Your details')}</h2><dl class="dati"><div><dt>${T('Telefono', 'Phone')}</dt><dd>${esc(me.telefono) || T('Non inserito', 'Not added')}</dd></div><div><dt>Email</dt><dd>${esc(store.myId())}</dd></div></dl>
         <p class="nota" style="margin-top:12px">${T("C'è un errore? Dillo in reception: li corregge lo staff. Il telefono serve per chiamarti in un'emergenza.", 'Something wrong? Tell reception: the staff will fix it. Your phone number is used to call you in an emergency.')}</p></section>`}
       <section class="campo"><h2>${T('Chi vede cosa', 'Who sees what')}</h2><div class="duecol"><div><h3>${T('Lo staff vede', 'The staff see')}</h3>${ul(T(['Nome e stanza', 'Telefono ed email', 'Se sei dentro o fuori', 'Da quando'], ['Name and room', 'Phone and email', 'If you are in or out', 'Since when']))}</div><div><h3>${T('Nessuno vede', 'Nobody sees')}</h3>${ul(T(['Dove ti trovi', 'Con chi sei', 'Le uscite passate'], ['Where you are', 'Who you are with', 'Your past exits']))}</div></div>
         <p style="margin-top:16px">${T("L'app tiene solo l'ultimo stato. Serve per le emergenze.", 'The app keeps only your latest status. It is there for emergencies.')}</p></section>
-      <section class="blocco"><div class="pila" style="margin:0"><button class="bt chiaro" id="lin2">${T('Switch to English', "Passa all'italiano")}</button><button class="bt chiaro" id="riguida">${T('Rivedi come funziona', 'See how it works again')}</button>${NATIVO ? `<button class="bt chiaro" id="staff">${T('Sei dello staff? Apri la lista', 'Are you staff? Open the list')}</button>` : ''}${store.demo ? '' : `<button class="bt quieto" id="esci">${NATIVO ? T("Scollega l'app", 'Unlink the app') : T("Disconnetti l'account", 'Sign out')}</button>`}</div></section>
+      <section class="blocco"><div class="pila" style="margin:0"><button class="bt chiaro" id="lin2">${T('Switch to English', "Passa all'italiano")}</button><button class="bt chiaro" id="riguida">${T('Rivedi come funziona', 'See how it works again')}</button>${store.demo ? '' : `<button class="bt quieto" id="esci">${NATIVO ? T("Scollega l'app", 'Unlink the app') : T("Disconnetti l'account", 'Sign out')}</button>`}</div></section>
       ${store.demo ? `<section class="blocco"><h2>${T('Strumenti di prova', 'Trial tools')}</h2><p>${T("Nell'app vera questa parte non c'è.", 'This part is not in the real app.')}</p><div class="pila"><select id="chi-prova" aria-label="${T('Studente di prova', 'Trial student')}"></select>
         <button class="bt chiaro" id="rete">${demoSenzaRete ? T('Riattiva la rete', 'Go back online') : T("Simula l'assenza di rete", 'Simulate being offline')}</button><button class="bt chiaro" id="vecchio">${T('Simula: fuori da 30 ore', 'Simulate: out for 30 hours')}</button><a class="bt chiaro" href="#staff">${T('Apri la vista dello staff', 'Open the staff view')}</a><a class="bt chiaro" href="#accesso">${T("Vedi l'accesso dello staff", 'See the staff sign-in')}</a><button class="bt quieto" id="azzera">${T('Azzera i dati di prova', 'Reset trial data')}</button></div></section>` : ''}`;
     $('#lin2').onclick = () => cambiaLingua(viewResidente);
     $('#riguida').onclick = guida;
     $('#esci')?.addEventListener('click', async () => { if (await chiedi(T('Per segnare quando esci e rientri dovrai accedere di nuovo. Ti disconnetto?', 'You will have to sign in again to save when you leave and return. Sign out?'), T('Disconnetti', 'Sign out'))) store.logout(); });
-    if (NATIVO) { $('#agg')?.addEventListener('click', () => NATIVO.aggiornaApp()); $('#staff').onclick = () => NATIVO.apriStaff(); $('#sito').onclick = () => NATIVO.apriSito(); $('#esci').replaceWith($('#esci').cloneNode(true)); $('#esci').onclick = async () => { if (await chiedi(T('Il widget e i promemoria smettono di funzionare. Scollego l\'app?', 'The widget and reminders will stop working. Unlink the app?'), T('Scollega', 'Unlink'))) NATIVO.scollega(); }; }
+    if (NATIVO) { $('#ripr')?.addEventListener('click', () => me.chiamate ? NATIVO.riprovaNotifiche() : !me.notifiche ? NATIVO.permesso() : NATIVO.microfono()); $('#agg')?.addEventListener('click', () => NATIVO.aggiornaApp()); $('#sito').onclick = () => NATIVO.apriSito(); $('#esci').replaceWith($('#esci').cloneNode(true)); $('#esci').onclick = async () => { if (await chiedi(T('Il widget e i promemoria smettono di funzionare. Scollego l\'app?', 'The widget and reminders will stop working. Unlink the app?'), T('Scollega', 'Unlink'))) NATIVO.scollega(); }; }
     if (!store.demo) return;
     const s = $('#chi-prova'), u = store.subscribeAll(d => { s.innerHTML = Object.entries(d).sort((a, b) => ordina(a[1], b[1])).map(([id, r]) => `<option value="${esc(id)}" ${id === store.myId() ? 'selected' : ''}>${esc(r.camera)}, ${esc(nomeCompleto(r))}</option>`).join(''); }); u();
     s.onchange = () => { statoVisto = null; offriAnnulla(null); store.setMyId(s.value); };
@@ -1215,6 +1240,21 @@ function viewResidente(){
   }
   const mostraStato = () => st.querySelector('[data-v=stato]').click();
 
+  /* App Android: i permessi che servono, tutti in una schermata. Se mancano torna una volta al giorno; si può sempre rimandare. */
+  function permessi(){
+    if (!NATIVO || me.ignoto || me.chiamate == null) return;
+    const mancaN = me.notifiche === false, mancaM = me.serveMicrofono && !me.microfonoSi, oggi = new Date().toDateString(); let g = st.querySelector('.guida.perm');
+    const colora = () => coloreBarra(sezione === 'stato' && me.stato === 'fuori' ? '#C2372E' : '#1C6E52'), via = () => { g.remove(); colora(); };
+    if (!mancaN && !mancaM) return g && via();
+    if (!g) {
+      if (st.querySelector('.guida') || memoria.get('preziosina_guida') !== '1' || memoria.get('preziosina_permessi') === oggi || me.chiesta || me.attenta || sezione !== 'stato') return;
+      g = document.createElement('div'); g.className = 'guida perm p2'; g.setAttribute('role', 'dialog'); g.setAttribute('aria-modal', 'true'); st.append(g);
+    }
+    const voce = (manca, t, p, id) => `<li><div><b>${t}</b><p>${p}</p></div>${manca ? `<button class="bt" id="${id}">${T('Consenti', 'Allow')}</button>` : `<span class="fatto-p">${T('Fatto', 'Done')}</span>`}</li>`;
+    g.innerHTML = `<h2>${T("Così ti raggiungiamo in un'emergenza", 'How we reach you in an emergency')}</h2><ul>${voce(mancaN, T('Notifiche', 'Notifications'), T('La residenza può chiederti se sei dentro o fuori.', 'The residence can ask if you are in or out.'), 'p-not')}${me.serveMicrofono ? voce(mancaM, T('Microfono', 'Microphone'), T('Non hai dato il numero, quindi la residenza può chiamarti solo nell\'app. Si usa solo se rispondi a una chiamata.', 'You did not give a phone number, so the residence can only call you in the app. It is used only if you answer a call.'), 'p-mic') : ''}</ul><button class="dopo" id="p-dopo">${T('Non ora', 'Not now')}</button>`;
+    g.querySelector('#p-not')?.addEventListener('click', () => NATIVO.permesso()); g.querySelector('#p-mic')?.addEventListener('click', () => NATIVO.microfono());
+    g.querySelector('#p-dopo').onclick = () => { memoria.set('preziosina_permessi', oggi); via(); }; coloreBarra('#0D3A2B', '#0D3A2B');
+  }
   function guida(){
     let i = 0; const g = document.createElement('div'); g.className = 'guida'; g.setAttribute('role', 'dialog'); g.setAttribute('aria-modal', 'true');
     const pag = [
@@ -1223,14 +1263,14 @@ function viewResidente(){
       [figura('fuori', me.camera), T('Serve se scatta un allarme', 'It matters if an alarm goes off'), T("Dice ai soccorsi chi cercare. Se dimentichi di segnare il rientro, nessuno sa che sei dentro.", 'It tells rescuers who to look for. If you forget to tap when you return, nobody knows you are inside.')]];
     const pagina = () => { const [f, t, p] = pag[i]; g.className = 'guida p' + i;
       g.innerHTML = `<div class="testa-d" style="justify-content:flex-end">${i < 2 ? `<button class="tondo" id="salta">${T('Salta', 'Skip')}</button>` : '<span style="height:40px"></span>'}</div><div class="fig">${f}</div><h2>${t}</h2><p>${p}</p><div class="punti" aria-hidden="true">${pag.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div><button class="bt" id="avanti">${i < 2 ? T('Avanti', 'Next') : T('Ho capito', 'Got it')}</button>`;
-      const fine = () => { memoria.set('preziosina_guida', '1'); g.remove(); NATIVO?.chiediNotifiche(); coloreBarra(sezione === 'stato' && me.stato === 'fuori' ? '#C2372E' : '#1C6E52'); };
+      const fine = () => { memoria.set('preziosina_guida', '1'); g.remove(); coloreBarra(sezione === 'stato' && me.stato === 'fuori' ? '#C2372E' : '#1C6E52'); permessi(); };
       const tinta = ['#1C6E52', '#C2372E', '#0D3A2B'][i]; coloreBarra(tinta, tinta);
       g.querySelector('#salta')?.addEventListener('click', fine);
       const a = g.querySelector('#avanti'); a.onclick = () => i < 2 ? (i++, pagina()) : fine(); a.focus({ preventScroll: true, focusVisible: false }); };
     st.append(g); pagina();
   }
 
-  function ridisegna(){ if (me) { if (store.demo) me = { ...me, _pending: demoSenzaRete }; disegnaStato(); disegnaWidget(); disegnaProfilo(); } }
+  function ridisegna(){ if (me) { if (store.demo) me = { ...me, _pending: demoSenzaRete }; disegnaStato(); disegnaWidget(); disegnaProfilo(); if (!prima) permessi(); } }
   function assente(err){
     if (NATIVO) {
       sezione = 'stato'; coloreBarra('#1C6E52', '#1C6E52');
@@ -1250,7 +1290,7 @@ function viewResidente(){
     if (!r) { if (pendingSet) clearSetParam(); me = null; return assente(err); }
     if (!$('#sw')) return viewResidente();               // appena aggiunto all'elenco: ricostruisci l'app
     const eraPrima = prima; prima = false; me = r; pulsanti = p || []; ridisegna();
-    if (eraPrima) { disegnaEmergenza(); if (memoria.get('preziosina_guida') !== '1' && !pendingSet) guida(); else NATIVO?.chiediNotifiche(); }
+    if (eraPrima) { disegnaEmergenza(); if (memoria.get('preziosina_guida') !== '1' && !pendingSet) guida(); else permessi(); }
     if (pendingSet) { const s = pendingSet; clearSetParam(); sezione = 'stato'; mostra('stato'); registra(s, true); }
   });
   cleanup.push(unsub);
@@ -1309,11 +1349,11 @@ function viewStaff(){
   let filtro = '', q = '', scheda = 'trovare', appello = loadAppello(), timerAnn, schermo = null, importo = null;
   if (appello) { vistaStaff = 'appello'; appello.nonRisponde ||= {}; }
   // Portineria: niente email né elenco da modificare. I telefoni arrivano dal database solo mentre c'è un appello.
-  const P = !!ctx.portineria; let numeri = null, timerNum = 0, chiedoNumeri = false;
+  const P = !!ctx.portineria; let numeri = null, timerNum = 0, chiedoNumeri = false, erroreNum = '';
   const telDi = r => P ? numeri?.[r.id] || '' : data[r.id]?.telefono || r.telefono || '';
   async function prendiNumeri(){
     clearTimeout(timerNum); if (!P || !appello || numeri || chiedoNumeri) return; chiedoNumeri = true;
-    try { const n = await store.numeri(); if (appello) numeri = n; } catch (e) { console.warn('numeri:', e.message); timerNum = setTimeout(prendiNumeri, 8000); }
+    try { const n = await store.numeri(); if (appello) numeri = n; erroreNum = ''; } catch (e) { erroreNum = e.message; console.warn('numeri:', e.message); timerNum = setTimeout(prendiNumeri, 8000); }
     chiedoNumeri = false; if (vista === 'appello' && appello) vistaAppello();
   }
   let vista = vistaStaff || 'adesso'; if (P && vista === 'elenco') vista = 'adesso';
@@ -1365,12 +1405,12 @@ function viewStaff(){
   }
 
   /* ---------- una persona: telefono, chiamata nell'app, domanda "Dove sei?" ---------- */
-  const inApp = r => `<button data-voce ${r.app ? '' : 'hidden'}>${ico(ICO.tel, 22)}Chiama nell'app</button><button data-chiedi>${ico(ICO.campana, 22)}Chiedi dov'è</button>`;
+  const inApp = r => `<button data-voce ${r.app ? '' : 'hidden'}>${ico(ICO.tel, 22)}Chiama nell'app</button><button data-chiedi>${ico(ICO.campana, 22)}Chiedi dov'è</button><p class="nota no-app" ${r.app ? 'hidden' : ''}>«Chiama nell'app» compare quando questa persona apre l'app Android aggiornata.</p>`;
   function attivaInApp(d, id){
     const R = () => data[id] && { ...data[id], id }, rid = R() && store.ridDi(R()), esito = d.querySelector('.esito'), bq = d.querySelector('[data-chiedi]'), bv = d.querySelector('[data-voce]');
-    if (!rid) { bq.hidden = bv.hidden = true; return () => {}; }
+    if (!rid) { bq.hidden = bv.hidden = d.querySelector('.no-app').hidden = true; return () => {}; }
     let q = 0, err = '';
-    const agg = () => { const r = R(); if (!r) return; bv.hidden = !r.app; const recente = q && Date.now() - q < 2 * 36e5;
+    const agg = () => { const r = R(); if (!r) return; bv.hidden = !r.app; d.querySelector('.no-app').hidden = !!r.app; const recente = q && Date.now() - q < 2 * 36e5;
       esito.hidden = !err && !recente;
       esito.textContent = err || (!recente ? '' : (r.aggiornato || 0) >= q ? `Ha risposto alle ${soloOra(r.aggiornato)}: ${r.stato === 'fuori' ? 'è fuori' : 'è dentro'}.` : `Chiesto alle ${soloOra(q)}. Non ha ancora risposto: potrebbe essere dentro.`); };
     const u = store.subscribeDomanda(rid, x => { q = x || 0; agg(); }), t = setInterval(agg, 1000);
@@ -1483,7 +1523,7 @@ function viewStaff(){
     el.querySelector('.fasi').innerHTML = F.map(([k, t]) => `<button role="tab" data-k="${k}" aria-selected="${k === scheda}"><b>${g[k].length}</b>${t}</button>`).join('');
     el.querySelectorAll('.fasi button').forEach(b => b.onclick = () => { scheda = b.dataset.k; q = ''; el.querySelector('.cerca input').value = ''; vistaAppello(); el.scrollTop = 0; });
     if (P && !numeri) prendiNumeri();
-    el.querySelector('.avvisi').innerHTML = avvisoRete() + (P && !numeri ? '<p class="fascia">Sto prendendo i numeri di telefono: serve internet. Intanto segna chi è qui.</p>' : '');
+    el.querySelector('.avvisi').innerHTML = avvisoRete() + (P && !numeri ? '<p class="fascia">' + (erroreNum ? 'Non riesco a leggere i numeri di telefono (' + esc(erroreNum) + '). Riprovo da solo.' : 'Sto prendendo i numeri di telefono.') + ' Intanto segna chi è qui.</p>' : '');
     el.querySelector('.domanda').innerHTML = { trovare: ['Chi è qui con te?', 'Leggi i nomi ad alta voce. Se uno non c\'è, prova a telefonargli.'], chiamare: ['Sono davvero fuori?', 'Telefona e segna la risposta.'], posto: ['Già controllati', 'Se hai sbagliato, tocca Correggi.'] }[scheda].reduce((a, b) => `<h2>${a}</h2><p>${b}</p>`);
     el.querySelector('.cerca').hidden = g[scheda].length < 6 && !q;
     const vis = g[scheda].filter(r => trova(r));
@@ -1511,11 +1551,11 @@ function viewStaff(){
 
   /* una persona: chiamala, poi segna la risposta */
   function foglio(id){
-    const r = appello.attesi[id], tel = telDi({ id, ...r }), d = document.createElement('dialog'); d.className = 'fin persona';
+    const r = appello.attesi[id], numero = () => { const tel = telDi({ id, ...r }); return tel ? `<a class="bt" href="${telHref(tel)}">${ico(ICO.tel, 22)}Telefona a ${esc(tel)}</a>` : `<p class="fascia">${P && !numeri ? (erroreNum ? 'Non riesco a leggere i numeri (' + esc(erroreNum) + '). Riprovo da solo.' : 'Sto prendendo il numero…') : 'Non ha dato un numero di telefono.'}</p>`; }, d = document.createElement('dialog'); d.className = 'fin persona';
     d.innerHTML = `<button class="chiudi" aria-label="Chiudi">${ico(ICO.x)}</button><h2>${esc(nomeCompleto(r))}</h2><p>Stanza ${esc(r.camera)}, ${pianoTesto(esc(r.piano))}. All'inizio risultava ${r.stato === 'fuori' ? 'fuori' : 'dentro'}.</p>
-      ${tel ? `<a class="bt" href="${telHref(tel)}">${ico(ICO.tel, 22)}Telefona a ${esc(tel)}</a>` : `<p class="fascia">${P && !numeri ? 'Il numero non è ancora arrivato: serve internet.' : 'Non c\'è un numero di telefono. Chiedi a chi la conosce.'}</p>`}
+      <div class="num-tel">${numero()}</div>
       <div class="inapp">${inApp(data[id] || {})}</div><p class="fascia esito" role="status" hidden></p><h3>Cosa hai saputo?</h3><div><button data-r="qui">È qui con noi</button><button data-r="fuori">È fuori, è confermato</button><button data-r="no">Non risponde</button></div>`;
-    const via = attivaInApp(d, id);
+    const via1 = attivaInApp(d, id), giro = P && !numeri ? setInterval(() => { const n = numero(), x = d.querySelector('.num-tel'); if (x.dataset.n !== n) { x.dataset.n = n; x.innerHTML = n; } if (numeri) clearInterval(giro); }, 500) : 0, via = () => { via1(); clearInterval(giro); };
     d.querySelector('.chiudi').onclick = () => d.close(); d.onclose = () => { via(); d.remove(); }; d.onclick = e => { if (e.target === d) d.close(); };
     d.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { d.close(); segna(id, b.dataset.r); });
     document.body.append(d); d.showModal();
@@ -1574,8 +1614,8 @@ function viewStaff(){
     if (!el.querySelector('.lista')) {
       el.innerHTML = `<div class="capo scuro"><div class="capo-r"><h1>Elenco</h1></div><p class="quanti"></p></div><div class="largo"><div class="avvisi"></div>
         <div class="coppia"><button class="bt" id="nuovo">Aggiungi una persona</button><button class="bt chiaro" id="carica">Carica da Excel</button></div>
-        <div class="strumenti">${cercaHTML('Cerca nome, stanza o email')}</div><div class="lista"></div><button class="bt chiaro" id="port" style="margin-top:26px">Account portineria</button>${ctx.password || store.demo ? '<button class="bt chiaro" id="cambia" style="margin-top:10px">Cambia password</button>' : ''}${store.demo ? '' : '<button class="bt quieto" id="esci-sf">Disconnetti questo account</button>'}</div>`;
-      el.querySelector('#cambia')?.addEventListener('click', cambiaPassword); el.querySelector('#port').onclick = portineria;
+        <div class="strumenti">${cercaHTML('Cerca nome, stanza o email')}</div><div class="lista"></div><button class="bt chiaro" id="telef" style="margin-top:26px">Telefoni da sistemare</button><button class="bt chiaro" id="port" style="margin-top:10px">Account portineria</button>${ctx.password || store.demo ? '<button class="bt chiaro" id="cambia" style="margin-top:10px">Cambia password</button>' : ''}${store.demo ? '' : '<button class="bt quieto" id="esci-sf">Disconnetti questo account</button>'}</div>`;
+      el.querySelector('#cambia')?.addEventListener('click', cambiaPassword); el.querySelector('#port').onclick = portineria; el.querySelector('#telef').onclick = telefoni;
       attivaCerca(el, elenco); el.querySelector('#nuovo').onclick = () => scheda1(); el.querySelector('#carica').onclick = carica;
       el.querySelector('#esci-sf')?.addEventListener('click', async () => { if (await chiedi('Su questo dispositivo non vedrai più l\'elenco finché non accedi di nuovo. Disconnetto?', 'Disconnetti')) store.logout(); });
     }
@@ -1605,6 +1645,19 @@ function viewStaff(){
       try { if (!navigator.onLine && !store.demo) throw new Error('sei senza rete.'); await (id && mail !== id ? store.cambiaEmail(id, rec, data[id] || r) : store.importa([rec], false, new Set(Object.keys(data)))); d.close(); } catch (x) { b.disabled = false; err('Non salvato: ' + x.message); } };
     d.querySelector('.via')?.addEventListener('click', async () => { d.close(); if (await chiedi(`Rimuovo ${nomeCompleto(r)}, stanza ${r.camera}? Non comparirà più nell'appello.`, 'Rimuovi')) store.rimuovi(id).catch(x => avvisa('Non rimosso: ' + x.message)); });
     document.body.append(d); d.showModal();
+  }
+
+  /* chi non si riesce a raggiungere: app vecchia, notifiche spente, microfono mancante per chi non ha dato il numero */
+  async function telefoni(){
+    const d = document.createElement('dialog'); d.className = 'fin persona telefoni'; document.body.append(d); d.onclose = () => d.remove();
+    d.innerHTML = `<button class="chiudi" aria-label="Chiudi">${ico(ICO.x)}</button><h2>Telefoni da sistemare</h2><div class="gruppi"><p>Carico…</p></div>`; d.querySelector('.chiudi').onclick = () => d.close(); d.showModal();
+    try {
+      const ip = await store.iphone(), L = tutti().sort(ordina), g = [
+        ['Non ricevono le notifiche', 'Devono aprire l\'app Android aggiornata. Con iPhone: sito aggiunto alla Home e notifiche attivate.', L.filter(r => !r.app && !ip.has(store.ridDi(r)))],
+        ['Notifiche spente', 'Aprono l\'app e toccano Consenti.', L.filter(r => r.app && r.notifiche === false)],
+        ['Microfono da consentire', 'Non hanno dato il numero: senza microfono non possono rispondere alle chiamate nell\'app.', L.filter(r => r.app && !r.telefono && !r.microfono)]].filter(x => x[2].length);
+      d.querySelector('.gruppi').innerHTML = (g.length ? g.map(([t, p, l]) => `<h3>${t} (${l.length})</h3><p>${p}</p><ul>${l.map(r => `<li><b>${esc(r.camera)}</b>${esc(nomeCompleto(r))}</li>`).join('')}</ul>`).join('') : '<p>Tutto a posto: si possono raggiungere tutti.</p>') + '<p class="nota">Si aggiorna quando la persona apre l\'app.</p>';
+    } catch (e) { d.querySelector('.gruppi').innerHTML = `<p class="fascia">Non riesco a leggere l'elenco: ${esc(e.message)}</p>`; }
   }
 
   /* account per la portineria: vede chi c'è e fa l'appello, senza email e senza telefoni fuori dall'appello */
