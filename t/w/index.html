@@ -410,6 +410,8 @@ button.fascia{cursor:pointer}.fascia.rossa{background:var(--r);color:#fff;font-w
 .persona .no-app{grid-column:1/-1;margin:0!important;font-size:15px}.persona .no-app[hidden]{display:none}
 .telefoni ul{list-style:none;margin:10px 0 22px;padding:0}.telefoni li{display:flex;gap:14px;padding:9px 0;border-bottom:1px solid #E3E6E4;font-size:17px}.telefoni li b{min-width:44px}.telefoni h3{margin-top:18px}
 .cambia-s .nota{margin:8px 0 0!important;font-size:15px}.cambia-s .nota:empty{display:none}
+.ingresso .testo-b{background:none;border:0;color:#fff;font:600 17px Figtree,sans-serif;text-decoration:underline;text-underline-offset:4px;min-height:44px;padding:0 6px;cursor:pointer}
+.ingresso .bt+.bt.velato2{margin-top:10px}.ind-m{overflow-wrap:anywhere}.ingresso p .testo-b{font-size:16px}
 </style>
 </head>
 <body>
@@ -571,6 +573,7 @@ function demoStore(){
       save(d);
     },
     async rimuovi(id){ const d = all(); delete d[id]; save(d); },
+    async login(){ location.hash = ''; }, async entra(){ location.hash = ''; }, async registra(mail){ ctx.email = mail; viewConferma(); }, async mandaConferma(){}, async reimposta(){}, async confermata(){ return true; },
     async loginStaff(){ location.hash = '#staff'; }, async cambiaPassword(){},
     async cambiaEmail(vecchia, { id, ...rec }){ const d = all(), v = d[vecchia]; delete d[vecchia]; d[id] = { ...v, ...rec }; if (localStorage.getItem(ME) === vecchia) localStorage.setItem(ME, id); save(d); },
     async segnaPer(id, stato){ const d = all(); d[id].stato = stato; d[id].aggiornato = d[id].segnato = Date.now(); save(d); }, async iphone(){ return new Set(Object.keys(all()).filter((_, i) => i % 4 === 1)); }, ridDi: r => r.id, subscribeMiaDomanda(){ return () => {}; },
@@ -601,19 +604,32 @@ async function firebaseStore(cfg){
   const db = F.initializeFirestore(fapp, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) });
   let email = null, uid = null, conPassword = false, portineria = false;
   let mioRid = null, RS = {};   // rid = codice casuale di una persona, uguale in pubblici, contatti, avvisi e pulsanti: lì l'email non compare
+  auth.languageCode = lingua;
   const D = (...p) => F.doc(db, ...p), dati = r => ({ nome: r.nome, cognome: r.cognome ?? '', camera: r.camera, piano: r.piano });
   const toObj = s => {
     const d = s.data({ serverTimestamps: 'estimate' });
     return { ...d, aggiornato: d.aggiornato?.toMillis ? d.aggiornato.toMillis() : null, _pending: s.metadata.hasPendingWrites };
   };
   const ruoloKey = () => 'preziosina_ruolo_' + email;
+  // indirizzo confermato? Il link può essere stato aperto altrove: si chiede a Firebase e si rinnova il permesso
+  async function confermata(){
+    const u = auth.currentUser; if (!u) return false;
+    if (!u.emailVerified) { await u.reload(); if (!u.emailVerified) return false; }
+    if ((await u.getIdTokenResult()).claims.email_verified !== true) await u.getIdToken(true);
+    return true;
+  }
   async function leggiRuolo(){
-    if (conPassword) {                       // account con password: è staff solo se la console ha creato staff/{UID}
-      const s = await F.getDocFromServer(F.doc(db, 'staff', uid)), r = s.exists() ? s.data().ruolo : 'no', ruolo = { role: r === undefined || r === 'portineria' ? 'staff' : 'nessuno', isResident: false, portineria: r === 'portineria' }; portineria = ruolo.portineria;
-      localStorage.setItem(ruoloKey(), JSON.stringify(ruolo)); return ruolo;
+    if (conPassword) {
+      // staff/{UID} lo crea solo la console o la direzione. Senza, è un residente che usa la propria email.
+      const s = await F.getDocFromServer(F.doc(db, 'staff', uid)), interno = email.endsWith('@' + DOMINIO_STAFF);
+      if (s.exists() || interno) {
+        const r = s.exists() ? s.data().ruolo : 'no', ruolo = { role: r === undefined || r === 'portineria' ? 'staff' : 'nessuno', isResident: false, portineria: r === 'portineria', password: true }; portineria = ruolo.portineria;
+        localStorage.setItem(ruoloKey(), JSON.stringify(ruolo)); return ruolo;
+      }
+      if (!await confermata()) return { role: 'daconfermare', isResident: false, password: false };
     }
     const [s, r] = await Promise.all([F.getDoc(F.doc(db, 'staff', email)), F.getDoc(F.doc(db, 'residenti', email))]);
-    const ruolo = { role: s.exists() ? 'staff' : 'residente', isResident: r.exists() };
+    const ruolo = { role: s.exists() ? 'staff' : 'residente', isResident: r.exists(), password: false };
     localStorage.setItem(ruoloKey(), JSON.stringify(ruolo));
     return ruolo;
   }
@@ -669,7 +685,7 @@ async function firebaseStore(cfg){
           const cache = localStorage.getItem(ruoloKey());
           if (cache) { portineria = !!JSON.parse(cache).portineria; return resolve({ ...chi, ...JSON.parse(cache) }); }   // avvio immediato con l'ultimo ruolo noto
           let ruolo;
-          try { ruolo = await leggiRuolo(); } catch { ruolo = conPassword ? { role: 'staff', isResident: false } : { role: 'residente', isResident: true }; }   // senza permessi le regole bloccano comunque i dati
+          try { ruolo = await leggiRuolo(); } catch { ruolo = conPassword && email.endsWith('@' + DOMINIO_STAFF) ? { role: 'staff', isResident: false } : conPassword && !u.emailVerified ? { role: 'daconfermare', isResident: false, password: false } : { role: 'residente', isResident: true, password: false }; }   // senza permessi le regole bloccano comunque i dati
           resolve({ ...chi, ...ruolo });
         });
       });
@@ -706,6 +722,12 @@ async function firebaseStore(cfg){
       try { await A.signInWithPopup(auth, p); location.reload(); }
       catch { await A.signInWithRedirect(auth, p); }
     },
+    /* residenti con email e password */
+    async entra(mail, pw){ await A.signInWithEmailAndPassword(auth, mail, pw); location.reload(); },
+    async registra(mail, pw){ const { user } = await A.createUserWithEmailAndPassword(auth, mail, pw); await this.mandaConferma(user).catch(e => { console.warn('conferma:', e.message); memoria.set('preziosina_conferma', 'no'); }); location.reload(); },
+    async mandaConferma(u = auth.currentUser){ auth.languageCode = lingua; await A.sendEmailVerification(u, { url: location.origin + '/' }); memoria.set('preziosina_conferma', ''); },
+    async reimposta(mail){ auth.languageCode = lingua; await A.sendPasswordResetEmail(auth, mail, { url: location.origin + '/' }); },
+    confermata,
     async loginStaff(mail, pw){ await A.signInWithEmailAndPassword(auth, mail, pw); location.hash = '#staff'; location.reload(); },
     async cambiaPassword(vecchia, nuova){ const u = auth.currentUser; await A.reauthenticateWithCredential(u, A.EmailAuthProvider.credential(u.email, vecchia)); await A.updatePassword(u, nuova); },
     async logout(){ localStorage.removeItem(ruoloKey()); if (IPHONE && mioRid) await Promise.race([F.deleteDoc(F.doc(db, 'avvisi', mioRid)).catch(() => {}), new Promise(r => setTimeout(r, 2000))]); await A.signOut(auth); location.reload(); },
@@ -839,9 +861,11 @@ const clean = () => { cleanup.forEach(f => { try { f(); } catch {} }); cleanup =
 function route(){
   clean();
   if (store.demo && location.hash === '#accesso') return viewAccessoStaff();
+  if (store.demo && location.hash === '#ingresso') return viewLogin();
   if (store.demo) { ctx.portineria = location.hash === '#portineria'; if (ctx.portineria && !pendingSet) return viewStaff(); }
   if (store.demo) return (location.hash === '#staff' && !pendingSet) ? viewStaff() : viewResidente();
   if (!ctx.user) return location.hash === '#staff' ? viewAccessoStaff() : viewLogin();                      // dopo il login la pagina si ricarica e ?set= resta
+  if (ctx.role === 'daconfermare') return location.hash === '#staff' ? viewAccessoStaff() : viewConferma();
   if (ctx.role === 'nessuno') return viewNonAbilitato();
   if (ctx.role !== 'staff' && location.hash === '#staff') return viewAccessoStaff();
   if (ctx.role === 'staff'){
@@ -955,9 +979,56 @@ function viewLogin(){
     <h1>${T('Dentro o fuori? Basta un tocco.', 'In or out? One tap.')}</h1>
     <p>${T("Se c'è un'emergenza, i soccorsi sanno chi cercare nella residenza.", 'In an emergency, rescuers know who to look for in the residence.')}</p>
     <button class="bt" id="go">${T('Accedi con Google', 'Sign in with Google')}</button>
-    <p>${T("Usa l'account che hai comunicato alla residenza.", 'Use the account you gave to the residence.')}</p></main></div>`;
-  $('#lin').onclick = () => cambiaLingua(viewLogin);
+    <button class="bt velato2" id="mail">${T('Accedi con email e password', 'Sign in with email and password')}</button>
+    <p>${T('Prima volta e non usi Google?', 'First time, and not using Google?')} <button class="testo-b" id="nuovo">${T('Crea un account', 'Create an account')}</button></p></main></div>`;
+  $('#lin').onclick = () => cambiaLingua(viewLogin); $('#mail').onclick = () => viewEmail('entra'); $('#nuovo').onclick = () => viewEmail('nuovo');
   $('#go').onclick = () => store.login();
+}
+
+/* ---------- Residenti con la propria email (Outlook, iCloud…): entra, crea account, password dimenticata ---------- */
+const erroreEmail = e => ({
+  'auth/email-already-in-use': T('Hai già un account con questa email. Torna indietro e accedi. Se non ricordi la password, usa «Password dimenticata».', 'You already have an account with this email. Go back and sign in. If you forgot the password, use “Forgot password”.'),
+  'auth/invalid-email': T("Controlla l'indirizzo email.", 'Check the email address.'),
+  'auth/weak-password': T('Password troppo semplice: usane una più lunga.', 'Password too weak: use a longer one.'),
+  'auth/password-does-not-meet-requirements': T('Password troppo semplice: usane una più lunga.', 'Password too weak: use a longer one.'),
+  'auth/too-many-requests': T('Troppi tentativi. Aspetta qualche minuto.', 'Too many attempts. Wait a few minutes.'),
+  'auth/network-request-failed': T('Sei senza rete. Serve internet.', 'You are offline. You need internet.'),
+  'auth/operation-not-allowed': T("L'accesso con email non è ancora attivo. Avvisa la residenza.", 'Email sign-in is not active yet. Tell the residence.')
+}[e.code] || (/invalid|wrong|not-found/.test(e.code || '') ? T('Email o password sbagliate. Se non hai ancora un account, crealo.', 'Wrong email or password. If you have no account yet, create one.') : T('Non ha funzionato: ', 'It did not work: ') + e.message));
+function viewEmail(modo, mail = ''){
+  clean(); document.body.classList.add('studente'); coloreBarra('#1C6E52'); const nuovo = modo === 'nuovo', persa = modo === 'persa', V = [T('Mostra', 'Show'), T('Nascondi', 'Hide')];
+  app.innerHTML = `<div class="st"><main class="ingresso"><div class="testa-d" style="justify-content:space-between"><button class="tondo" id="ind">${T('Indietro', 'Back')}</button><button class="tondo" id="lin">${T('English', 'Italiano')}</button></div>
+    <form class="accesso" novalidate><h1>${nuovo ? T('Crea un account', 'Create an account') : persa ? T('Password dimenticata', 'Forgot password') : T('Accedi con la tua email', 'Sign in with your email')}</h1>
+      <p>${persa ? T('Ti mandiamo un link per sceglierne una nuova.', 'We will send you a link to choose a new one.') : T("Usa l'email che hai comunicato alla residenza.", 'Use the email you gave to the residence.')}</p>
+      <label for="em">Email</label><input id="em" type="email" autocomplete="username" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc(mail)}">
+      ${persa ? '' : campoPassword('pa', nuovo ? T('Scegli una password, almeno 8 caratteri', 'Choose a password, at least 8 characters') : 'Password', nuovo ? 'new-password' : 'current-password', V)}
+      ${nuovo ? `<p class="nota2">${T('Non usare la password della tua casella email.', 'Do not use the password of your email account.')}</p>` : ''}
+      <p class="err3" role="alert"></p><button class="bt" type="submit">${nuovo ? T('Crea account', 'Create account') : persa ? T('Manda il link', 'Send the link') : T('Accedi', 'Sign in')}</button>
+      ${nuovo ? `<button class="testo-b" type="button" data-a="entra">${T('Ho già un account', 'I already have an account')}</button>` : persa ? '' : `<button class="testo-b" type="button" data-a="nuovo">${T('Crea un account', 'Create an account')}</button><button class="testo-b" type="button" data-a="persa">${T('Password dimenticata', 'Forgot password')}</button>`}</form></main></div>`;
+  const f = $('.accesso'), err = t => $('.err3').textContent = t, m = () => $('#em').value.trim().toLowerCase(), b = f.querySelector('[type=submit]'), testo = b.textContent;
+  attivaVedi(f); $('#ind').onclick = () => persa ? viewEmail('entra', m()) : viewLogin(); $('#lin').onclick = () => { const x = m(); cambiaLingua(() => viewEmail(modo, x)); };
+  f.querySelectorAll('[data-a]').forEach(x => x.onclick = () => viewEmail(x.dataset.a, m()));
+  f.onsubmit = async e => { e.preventDefault(); const p = $('#pa')?.value;
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m())) return err(T('Scrivi la tua email completa.', 'Enter your full email.'));
+    if (m().endsWith('@' + DOMINIO_STAFF)) return err(T("Questo è un account dello staff: entra dall'Area staff.", 'This is a staff account: use the Staff area.'));
+    if (!persa && !p) return err(T('Scrivi la password.', 'Enter the password.')); if (nuovo && p.length < 8) return err(T('La password deve avere almeno 8 caratteri.', 'The password needs at least 8 characters.'));
+    b.disabled = true; b.textContent = T('Un momento…', 'One moment…'); err('');
+    try {
+      if (persa) { await store.reimposta(m()).catch(x => { if (x.code !== 'auth/user-not-found') throw x; }); b.textContent = testo; b.disabled = false; return err(T("Se c'è un account con questa email, il link è in arrivo. Guarda anche nello spam.", 'If there is an account with this email, the link is on its way. Check your spam folder too.')); }
+      await (nuovo ? store.registra(m(), p) : store.entra(m(), p));
+    } catch (x) { b.disabled = false; b.textContent = testo; err(erroreEmail(x)); } };
+}
+/* account appena creato: finché l'indirizzo non è confermato non si vede nessun dato */
+function viewConferma(){
+  clean(); lingua = linguaStudente; document.body.classList.add('studente'); coloreBarra('#1C6E52'); document.documentElement.lang = lingua; const no = memoria.get('preziosina_conferma') === 'no';
+  app.innerHTML = `<div class="st"><main class="ingresso"><div class="testa-d" style="justify-content:flex-end"><button class="tondo" id="lin">${T('English', 'Italiano')}</button></div>
+    <div class="accesso"><h1>${T('Conferma la tua email', 'Confirm your email')}</h1><p>${no ? T("Non siamo riusciti a mandare l'email a", 'We could not send the email to') : T('Abbiamo mandato un link a', 'We sent a link to')} <b class="ind-m">${esc(ctx.email)}</b>. ${no ? T('Tocca «Mandala di nuovo».', 'Tap “Send it again”.') : T("Aprilo, poi torna qui. Se non lo trovi, guarda nello spam.", "Open it, then come back here. If you can't find it, check your spam folder.")}</p>
+      <p class="err3" role="status"></p><button class="bt" id="fatto">${T("L'ho confermata", 'I confirmed it')}</button><button class="bt velato2" id="ancora">${T('Mandala di nuovo', 'Send it again')}</button><button class="testo-b" id="out">${T("Usa un'altra email", 'Use another email')}</button></div></main></div>`;
+  const dico = t => { const x = $('.err3'); if (x) x.textContent = t; }; let occupato = false;
+  const guarda = async dillo => { if (occupato) return; occupato = true; try { if (await store.confermata()) return store.demo ? (location.hash = '') : location.reload(); if (dillo) dico(T("Non risulta ancora confermata. Apri il link nell'email, poi riprova.", 'Not confirmed yet. Open the link in the email, then try again.')); } catch (e) { if (dillo) dico(erroreEmail(e)); } finally { occupato = false; } };
+  $('#fatto').onclick = () => guarda(true); $('#lin').onclick = () => cambiaLingua(viewConferma); $('#out').onclick = () => store.logout();
+  $('#ancora').onclick = async e => { const b = e.target; b.disabled = true; try { await store.mandaConferma(); dico(T('Email mandata di nuovo.', 'Email sent again.')); setTimeout(() => b.disabled = false, 30000); } catch (x) { dico(erroreEmail(x)); b.disabled = false; } };
+  const torna = () => { if (!document.hidden && !store.demo) guarda(false); }; document.addEventListener('visibilitychange', torna); cleanup.push(() => document.removeEventListener('visibilitychange', torna));
 }
 
 /* ---------- Accesso dello staff: nome utente e password ----------
@@ -972,8 +1043,8 @@ const erroreAccesso = e => ({
   'auth/weak-password': 'La password nuova è troppo semplice.',
   'auth/password-does-not-meet-requirements': 'La password nuova è troppo semplice.'
 }[e.code] || (/invalid|wrong|not-found/.test(e.code || '') ? 'Nome utente o password sbagliati.' : 'Non riesco ad accedere: ' + e.message));
-const campoPassword = (id, t, ac) => `<label for="${id}">${t}</label><span class="pw"><input id="${id}" type="password" autocomplete="${ac}" autocapitalize="none" spellcheck="false"><button type="button" data-vedi="${id}">Mostra</button></span>`;
-const attivaVedi = el => el.querySelectorAll('[data-vedi]').forEach(b => b.onclick = () => { const i = el.querySelector('#' + b.dataset.vedi), v = i.type === 'password'; i.type = v ? 'text' : 'password'; b.textContent = v ? 'Nascondi' : 'Mostra'; });
+const campoPassword = (id, t, ac, v = ['Mostra', 'Nascondi']) => `<label for="${id}">${t}</label><span class="pw"><input id="${id}" type="password" autocomplete="${ac}" autocapitalize="none" spellcheck="false"><button type="button" data-vedi="${id}" data-t="${v}">${v[0]}</button></span>`;
+const attivaVedi = el => el.querySelectorAll('[data-vedi]').forEach(b => b.onclick = () => { const i = el.querySelector('#' + b.dataset.vedi), v = i.type === 'password'; i.type = v ? 'text' : 'password'; b.textContent = b.dataset.t.split(',')[v ? 1 : 0]; });
 
 function viewAccessoStaff(){
   clean(); document.body.classList.remove('staff'); document.body.classList.add('studente'); coloreBarra('#0D3A2B'); document.documentElement.lang = 'it';
@@ -1231,7 +1302,7 @@ function viewResidente(){
         <p style="margin-top:16px">${T("L'app tiene solo l'ultimo stato. Serve per le emergenze.", 'The app keeps only your latest status. It is there for emergencies.')}</p></section>
       <section class="blocco"><div class="pila" style="margin:0"><button class="bt chiaro" id="lin2">${T('Switch to English', "Passa all'italiano")}</button><button class="bt chiaro" id="riguida">${T('Rivedi come funziona', 'See how it works again')}</button>${store.demo ? '' : `<button class="bt quieto" id="esci">${NATIVO ? T("Scollega l'app", 'Unlink the app') : T("Disconnetti l'account", 'Sign out')}</button>`}</div></section>
       ${store.demo ? `<section class="blocco"><h2>${T('Strumenti di prova', 'Trial tools')}</h2><p>${T("Nell'app vera questa parte non c'è.", 'This part is not in the real app.')}</p><div class="pila"><select id="chi-prova" aria-label="${T('Studente di prova', 'Trial student')}"></select>
-        <button class="bt chiaro" id="rete">${demoSenzaRete ? T('Riattiva la rete', 'Go back online') : T("Simula l'assenza di rete", 'Simulate being offline')}</button><button class="bt chiaro" id="vecchio">${T('Simula: fuori da 30 ore', 'Simulate: out for 30 hours')}</button><a class="bt chiaro" href="#staff">${T('Apri la vista dello staff', 'Open the staff view')}</a><a class="bt chiaro" href="#accesso">${T("Vedi l'accesso dello staff", 'See the staff sign-in')}</a><button class="bt quieto" id="azzera">${T('Azzera i dati di prova', 'Reset trial data')}</button></div></section>` : ''}`;
+        <button class="bt chiaro" id="rete">${demoSenzaRete ? T('Riattiva la rete', 'Go back online') : T("Simula l'assenza di rete", 'Simulate being offline')}</button><button class="bt chiaro" id="vecchio">${T('Simula: fuori da 30 ore', 'Simulate: out for 30 hours')}</button><a class="bt chiaro" href="#staff">${T('Apri la vista dello staff', 'Open the staff view')}</a><a class="bt chiaro" href="#ingresso">${T("Vedi l'accesso degli studenti", 'See the student sign-in')}</a><a class="bt chiaro" href="#accesso">${T("Vedi l'accesso dello staff", 'See the staff sign-in')}</a><button class="bt quieto" id="azzera">${T('Azzera i dati di prova', 'Reset trial data')}</button></div></section>` : ''}`;
     $('#lin2').onclick = () => cambiaLingua(viewResidente);
     $('#riguida').onclick = guida;
     $('#esci')?.addEventListener('click', async () => { if (await chiedi(T('Per segnare quando esci e rientri dovrai accedere di nuovo. Ti disconnetto?', 'You will have to sign in again to save when you leave and return. Sign out?'), T('Disconnetti', 'Sign out'))) store.logout(); });
@@ -1647,7 +1718,7 @@ function viewStaff(){
     const r = id ? data[id] : {}, d = document.createElement('dialog'); d.className = 'fin persona';
     const c = (k, t, v, x = '') => `<label>${t}<input name="${k}" value="${esc(v ?? '')}" ${x}></label>`;
     d.innerHTML = `<form method="dialog" novalidate><button type="button" class="chiudi" aria-label="Chiudi">${ico(ICO.x)}</button><h2>${id ? 'Modifica i dati' : 'Nuova persona'}</h2>
-      <div class="campi">${c('nome', 'Nome', r.nome, 'maxlength="60"')}${c('cognome', 'Cognome', r.cognome, 'maxlength="60"')}${c('camera', 'Stanza', r.camera, 'maxlength="10"')}${c('piano', 'Piano (0 = terra)', r.piano, 'inputmode="numeric"')}${c('telefono', 'Telefono', r.telefono, 'type="tel" maxlength="30"')}${c('email', 'Email Google', id, 'type="email" maxlength="120" autocapitalize="none"')}</div>
+      <div class="campi">${c('nome', 'Nome', r.nome, 'maxlength="60"')}${c('cognome', 'Cognome', r.cognome, 'maxlength="60"')}${c('camera', 'Stanza', r.camera, 'maxlength="10"')}${c('piano', 'Piano (0 = terra)', r.piano, 'inputmode="numeric"')}${c('telefono', 'Telefono', r.telefono, 'type="tel" maxlength="30"')}${c('email', 'Email con cui accede', id, 'type="email" maxlength="120" autocapitalize="none"')}</div>
       ${id ? '<small>Se correggi l\'email, la persona accede con quella nuova. Il widget e l\'app Android continuano a funzionare.</small>' : ''}<p class="err2" role="alert"></p><div><button type="submit">${id ? 'Salva' : 'Aggiungi'}</button>${id ? '<button type="button" class="via">Rimuovi dall\'elenco</button>' : ''}</div></form>`;
     const f = d.querySelector('form'), err = t => d.querySelector('.err2').textContent = t;
     d.querySelector('.chiudi').onclick = () => d.close(); d.onclose = () => d.remove();
@@ -1718,7 +1789,7 @@ function viewStaff(){
   function carica(){
     importo = {}; const el = E.elenco; el.scrollTop = 0;
     el.innerHTML = `<div class="capo scuro"><div class="capo-r"><h1>Carica da Excel</h1><button class="tondo" id="indietro">Indietro</button></div><p>Chi è già in elenco viene aggiornato. Il suo stato dentro o fuori non cambia.</p></div>
-      <div class="largo stretta"><ol class="passi2"><li><div><b>Prepara le colonne</b><p>NOME, COGNOME, STANZA, PIANO, CONTATTO, EMAIL. L'email è quella dell'account Google.</p><button class="bt chiaro" id="modello">Scarica un modello</button></div></li>
+      <div class="largo stretta"><ol class="passi2"><li><div><b>Prepara le colonne</b><p>NOME, COGNOME, STANZA, PIANO, CONTATTO, EMAIL. L'email è quella con cui la persona accede.</p><button class="bt chiaro" id="modello">Scarica un modello</button></div></li>
       <li><div><b>Porta qui l'elenco</b><p>Copia le celle da Excel, intestazione compresa, e incollale. Oppure scegli un file CSV.</p><textarea id="txt" aria-label="Elenco copiato da Excel" placeholder="Incolla qui"></textarea><label class="bt chiaro file">Scegli un file CSV<input type="file" id="file" accept=".csv,.txt,text/csv"></label></div></li>
       <li><div><b>Controlla e conferma</b><label class="spunta"><input type="checkbox" id="rim"><span>Rimuovi chi non è in questo elenco</span></label><button class="bt" id="verifica">Controlla</button><div id="esito"></div></div></li></ol></div>`;
     const esito = el.querySelector('#esito'), txt = el.querySelector('#txt'), fine = () => { importo = null; el.innerHTML = ''; elenco(); };
