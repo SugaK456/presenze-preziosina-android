@@ -1,0 +1,66 @@
+12-30 20:21:37.793   330   330 D AndroidRuntime: >>>>>> START com.android.internal.os.ZygoteInit uid 0 <<<<<<
+12-30 20:21:37.797   330   330 I AndroidRuntime: Using default boot image
+12-30 20:21:37.797   330   330 I AndroidRuntime: Leaving lock profiling enabled
+12-30 20:21:42.950   515   539 D SystemServerTimingAsync: InitThreadPoolExec:Update app-ops uidState in case package it.preziosina.presenze changed
+12-30 20:21:42.951   515   539 D SystemServerInitThreadPool: Started executing Update app-ops uidState in case package it.preziosina.presenze changed
+12-30 20:21:42.951   515   539 D SystemServerInitThreadPool: Finished executing Update app-ops uidState in case package it.preziosina.presenze changed
+12-30 20:21:42.951   515   539 V SystemServerTimingAsync: InitThreadPoolExec:Update app-ops uidState in case package it.preziosina.presenze changed took to complete: 0ms
+12-30 20:21:43.623   739   739 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-30 20:21:43.649   515   515 V StorageManagerService: Package it.preziosina.presenze does not have legacy storage
+12-30 20:22:06.250   515   543 I ActivityManager: Start proc 3544:it.preziosina.presenze/u0a192 for broadcast {it.preziosina.presenze/it.preziosina.presenze.AvvioReceiver}
+12-30 20:22:06.458  3544  3544 D nativeloader: Configuring clns-6 for other apk /data/app/~~9lntrX2eunoCVT8vZYDUIA==/it.preziosina.presenze-45v-NPoyokPBvQZN_tJ2Ow==/base.apk. target_sdk_version=35, uses_libraries=, library_path=/data/app/~~9lntrX2eunoCVT8vZYDUIA==/it.preziosina.presenze-45v-NPoyokPBvQZN_tJ2Ow==/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/it.preziosina.presenze
+12-30 20:22:06.493  3544  3544 V GraphicsEnvironment: ANGLE GameManagerService for it.preziosina.presenze: false
+12-30 20:22:06.493  3544  3544 V GraphicsEnvironment: it.preziosina.presenze is not listed in per-application setting
+12-30 20:22:06.691   515  1658 E JobScheduler.JobStatus: App it.preziosina.presenze became active but still in NEVER bucket
+12-30 20:22:36.596   515   593 D ActivityManager: freezing 3544 it.preziosina.presenze
+12-30 20:22:46.522   515   542 D ActivityManager: sync unfroze 3544 it.preziosina.presenze for 3
+12-30 20:23:06.541   515   593 D ActivityManager: freezing 3544 it.preziosina.presenze
+12-30 20:23:26.537   515   542 D ActivityManager: sync unfroze 3544 it.preziosina.presenze for 3
+12-30 20:23:46.583   515   593 D ActivityManager: freezing 3544 it.preziosina.presenze
+12-30 20:25:12.112   515   645 D ConnectivityService: Sending PendingIntent{5c887bb: PendingIntentRecord{55ef4d8 it.preziosina.presenze broadcastIntent}}
+12-30 20:25:12.113   515   542 D ActivityManager: sync unfroze 3544 it.preziosina.presenze for 3
+12-30 20:25:15.154   515   515 D ConnectivityService: Finished sending PendingIntent{5c887bb: PendingIntentRecord{55ef4d8 it.preziosina.presenze broadcastIntent}}
+12-30 20:25:25.202   515   593 D ActivityManager: freezing 3544 it.preziosina.presenze
+12-30 20:25:55.114   515   542 D ActivityManager: sync unfroze 3544 it.preziosina.presenze for 3
+12-30 20:26:15.166   515   593 D ActivityManager: freezing 3544 it.preziosina.presenze
+12-30 20:26:35.118   515   542 D ActivityManager: sync unfroze 3544 it.preziosina.presenze for 3
+12-30 20:26:39.444   515   645 D ConnectivityService: Sending PendingIntent{85fc96a: PendingIntentRecord{55ef4d8 it.preziosina.presenze broadcastIntent}}
+12-30 20:26:42.492   515   515 D ConnectivityService: Finished sending PendingIntent{85fc96a: PendingIntentRecord{55ef4d8 it.preziosina.presenze broadcastIntent}}
+12-30 20:26:44.542   515   529 V SplashScreenExceptionList: SplashScreen checking exception for package it.preziosina.presenze (target sdk:35) -> false
+12-30 20:26:44.557   720   752 V WindowManagerShell: Transition requested: android.os.BinderProxy@79a511e TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=10 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=it.preziosina.presenze/.MainActivity } baseActivity=ComponentInfo{it.preziosina.presenze/it.preziosina.presenze.MainActivity} topActivity=ComponentInfo{it.preziosina.presenze/it.preziosina.presenze.MainActivity} origActivity=null realActivity=ComponentInfo{it.preziosina.presenze/it.preziosina.presenze.MainActivity} numActivities=1 lastActiveTime=315141 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{android.window.IWindowContainerToken$Stub$Proxy@c9fddff} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 128 - 0, 0) topActivityInfo=ActivityInfo{b4952e2 it.preziosina.presenze.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-30 20:26:44.573   515   529 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=it.preziosina.presenze/.MainActivity} with LAUNCH_SINGLE_TASK from uid 0 (BAL_ALLOW_ALLOWLISTED_UID) result code=0
+12-30 20:26:44.589   515   854 D CoreBackPreview: Window{d519302 u0 Splash Screen it.preziosina.presenze}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@8049650, mPriority=0, mIsAnimationCallback=false}
+12-30 20:26:44.894   515   532 V WindowManager: Sent Transition #6 createdAt=12-30 20:26:44.534 via request=TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=10 displayId=0 isRunning=true baseIntent=Intent { flg=0x10000000 cmp=it.preziosina.presenze/.MainActivity } baseActivity=ComponentInfo{it.preziosina.presenze/it.preziosina.presenze.MainActivity} topActivity=ComponentInfo{it.preziosina.presenze/it.preziosina.presenze.MainActivity} origActivity=null realActivity=ComponentInfo{it.preziosina.presenze/it.preziosina.presenze.MainActivity} numActivities=1 lastActiveTime=315141 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=220 token=WCT{RemoteToken{b404826 Task{a699576 #10 type=standard A=10192:it.preziosina.presenze}}} topActivityType=1 pictureInPictureParams=null shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 128 - 0, 0) topActivityInfo=ActivityInfo{3be7c67 it.preziosina.presenze.MainActivity} launchCookies=[] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isSleeping=false topActivityInSizeCompat=false topActivityEligibleForLetterboxEducation= false topActivityLetterboxed= false isFromDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 locusId=null displayAreaFeatureId=1 cameraCompatControlState=hidden}, remoteTransition = null, displayChange = null }
+12-30 20:26:44.894   515   532 V WindowManager:     info={id=6 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{WCT{RemoteToken{b404826 Task{a699576 #10 type=standard A=10192:it.preziosina.presenze}}} m=OPEN f=NONE leash=Surface(name=Task=10)/@0x7b4df68 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0},{WCT{RemoteToken{ac8a14 Task{91d67a9 #1 type=home}}} m=TO_BACK f=SHOW_WALLPAPER leash=Surface(name=Task=1)/@0x50455f0 sb=Rect(0, 0 - 1080, 2400) eb=Rect(0, 0 - 1080, 2400) d=0}]}
+12-30 20:26:45.113  3544  4486 I cr_VariationsUtils: Failed reading seed file "/data/user/0/it.preziosina.presenze/app_webview/variations_seed_new"
+12-30 20:26:45.187   515   543 I ActivityManager: Start proc 4490:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0ai9000 for  {it.preziosina.presenze/org.chromium.content.app.SandboxedProcessService0:0}
+12-30 20:26:45.297  3544  4505 E chromium: [ERROR:simple_file_enumerator.cc(21)] opendir /data/user/0/it.preziosina.presenze/cache/WebView/Default/HTTP Cache/Code Cache/js: No such file or directory (2)
+12-30 20:26:45.311   515   710 D ConnectivityService: requestNetwork for uid/pid:10192/3544 activeRequest: null callbackRequest: 157 [NetworkRequest [ REQUEST id=158, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: it.preziosina.presenze UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647
+12-30 20:26:45.314   515   638 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=158, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: it.preziosina.presenze UnderlyingNetworks: Null] ]
+12-30 20:26:45.315   515   638 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=158, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: it.preziosina.presenze UnderlyingNetworks: Null] ]
+12-30 20:26:45.315   515   638 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=158, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: it.preziosina.presenze UnderlyingNetworks: Null] ]
+12-30 20:26:45.315   515   638 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=158, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: it.preziosina.presenze UnderlyingNetworks: Null] ]
+12-30 20:26:45.481   515   854 D CoreBackPreview: Window{d8fc61e u0 it.preziosina.presenze/it.preziosina.presenze.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@78b0b94, mPriority=0, mIsAnimationCallback=false}
+12-30 20:26:45.846   515   532 I ActivityTaskManager: Displayed it.preziosina.presenze/.MainActivity for user 0: +1s310ms
+12-30 20:26:45.911   515   580 D CoreBackPreview: Window{d519302 u0 Splash Screen it.preziosina.presenze EXITING}: Setting back callback null
+12-30 20:26:45.914   515  1658 W InputManager-JNI: Input channel object 'd519302 Splash Screen it.preziosina.presenze (client)' was disposed without first being removed with the input manager!
+12-30 20:26:45.946   515   710 I ImeTracker: it.preziosina.presenze:29d00b1b: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-30 20:26:45.946   515   710 I ImeTracker: it.preziosina.presenze:29d00b1b: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-30 20:26:45.976  1336  1336 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=it.preziosina.presenze fieldId=0 fieldName=null extras=null}, false)
+12-30 20:26:51.022   515  1658 W ProcessStats: Tracking association SourceState{1eab562 it.preziosina.presenze/10192 BTop #3486} whose proc state 2 is better than process ProcessState{330280b com.google.android.gms.persistent/10131 pkg=com.google.android.gms} proc state 4 (426 skipped)
+12-30 20:26:53.744  4586  4586 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-30 20:26:53.760  4586  4586 I AndroidRuntime: Using default boot image
+12-30 20:26:53.760  4586  4586 I AndroidRuntime: Leaving lock profiling enabled
+12-30 20:26:53.918  4586  4586 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-30 20:26:54.959  4586  4586 D AndroidRuntime: Shutting down VM
+12-30 20:26:58.353  4608  4608 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-30 20:26:58.355  4608  4608 I AndroidRuntime: Using default boot image
+12-30 20:26:58.355  4608  4608 I AndroidRuntime: Leaving lock profiling enabled
+12-30 20:26:58.424  4608  4608 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-30 20:26:59.440  4608  4608 D AndroidRuntime: Shutting down VM
+12-30 20:27:00.325  1336  1336 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x12000000 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=it.preziosina.presenze fieldId=0 fieldName=null extras=null}, false)
+12-30 20:27:04.744  4636  4636 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-30 20:27:04.747  4636  4636 I AndroidRuntime: Using default boot image
+12-30 20:27:04.747  4636  4636 I AndroidRuntime: Leaving lock profiling enabled
+12-30 20:27:04.811  4636  4636 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-30 20:27:05.836  4636  4636 D AndroidRuntime: Shutting down VM
