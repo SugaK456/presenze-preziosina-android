@@ -35,6 +35,26 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
+/** Pagine e caratteri contenuti nell'APK (assets/app). */
+object Risorse {
+    const val HOST = "appassets.androidplatform.net"
+
+    fun dallApp(c: Context, u: Uri): WebResourceResponse {
+        val nome = u.path?.removePrefix("/").orEmpty()
+        if (u.host == HOST && !nome.contains("..")) try {
+            val tipo = when (nome.substringAfterLast('.')) {
+                "html" -> "text/html"
+                "js" -> "text/javascript"
+                "css" -> "text/css"
+                "woff2" -> "font/woff2"
+                else -> "application/octet-stream"
+            }
+            return WebResourceResponse(tipo, if (tipo.startsWith("text")) "utf-8" else null, c.assets.open("app/$nome"))
+        } catch (_: IOException) { }
+        return WebResourceResponse("text/plain", "utf-8", 404, "Non trovato", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+    }
+}
+
 /**
  * L'app: mostra le pagine contenute nell'APK (assets/app), le stesse schermate della web app.
  * Nessuna pagina arriva da internet. Invio, promemoria e widget restano codice Android.
@@ -107,6 +127,8 @@ class MainActivity : Activity() {
         Thread {
             try { Richiesta.controlla(c) } catch (_: Exception) { }
             try { Notifiche.scarica(c) } catch (_: Exception) { }
+            try { Notifiche.permessi(c) } catch (_: Exception) { }
+            aggiorna()
         }.start()
     }
 
@@ -180,19 +202,7 @@ class MainActivity : Activity() {
     private inner class Pagine : WebViewClient() {
         /** Tutto quello che la pagina chiede viene preso dall'APK: niente va in rete. */
         override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse {
-            val u = r.url
-            val nome = u.path?.removePrefix("/").orEmpty()
-            if (u.host == HOST && !nome.contains("..")) try {
-                val tipo = when (nome.substringAfterLast('.')) {
-                    "html" -> "text/html"
-                    "js" -> "text/javascript"
-                    "css" -> "text/css"
-                    "woff2" -> "font/woff2"
-                    else -> "application/octet-stream"
-                }
-                return WebResourceResponse(tipo, if (tipo.startsWith("text")) "utf-8" else null, assets.open("app/$nome"))
-            } catch (_: IOException) { }
-            return WebResourceResponse("text/plain", "utf-8", 404, "Non trovato", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+            return Risorse.dallApp(this@MainActivity, r.url)
         }
 
         override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
@@ -332,6 +342,10 @@ class MainActivity : Activity() {
             put("orari", JSONArray(Promemoria.ORARI.map { (h, m) -> "%02d:%02d".format(h, m) }))
             put("versione", Aggiorna.nome(c)); put("nuova", Aggiorna.disponibile(c)); put("autoAgg", Aggiorna.automatica(c))
             put("autoPossibile", Aggiorna.possibile()); put("faseAgg", Aggiorna.fase(c)); put("nonOra", Prefs.sp(c).getBoolean("agg_non_ora", false))
+            put("daDirezione", Prefs.sp(c).getBoolean("da_direzione", false))
+            put("chiamate", Notifiche.diagnosi(c)); put("microfonoSi", checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+            put("serveMicrofono", Notifiche.serveMicrofono(c))
+            put("microfono", !Notifiche.serveMicrofono(c) || Prefs.sp(c).getBoolean("microfono_chiesto", false) || checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
             put("notifiche", notificheConsentite()); put("widget", PresenzeWidget.presente(c))
         }.toString()
 
@@ -358,6 +372,17 @@ class MainActivity : Activity() {
         @JavascriptInterface fun permesso() = runOnUiThread { chiediPermessoNotifiche(forza = true) }
         /** La prima volta, finita la guida: chiede il permesso una volta sola */
         @JavascriptInterface fun chiediNotifiche() = runOnUiThread { chiediPermessoNotifiche(forza = false) }
+        @JavascriptInterface fun microfono() = runOnUiThread {
+            // già rifiutato per sempre: Android non mostra più la domanda, si passa dalle impostazioni
+            if (Prefs.sp(c).getBoolean("microfono_chiesto", false) && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) impostazioni()
+            else {
+                Prefs.sp(c).edit().putBoolean("microfono_chiesto", true).apply()
+                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 8)
+            }
+        }
+        @JavascriptInterface fun riprovaNotifiche() {
+            Thread { Notifiche.riprova(c); for (i in 1..8) { Thread.sleep(1500); runOnUiThread { aggiorna() }; if (Notifiche.diagnosi(c) != "attesa") break } }.start()
+        }
         @JavascriptInterface fun impostazioni() = runOnUiThread {
             apri(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
         }
@@ -398,7 +423,7 @@ class MainActivity : Activity() {
         @Volatile var visibile = false
             private set
 
-        private const val HOST = "appassets.androidplatform.net"
+        private const val HOST = Risorse.HOST
         private const val INDIRIZZO = "https://$HOST/"
     }
 }

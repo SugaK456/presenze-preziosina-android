@@ -156,6 +156,7 @@ object Promemoria {
                 "dentro" -> t("Risulti dentro. Rispondi con un tocco.", "You are marked as in. Answer with one tap.")
                 else -> t("Rispondi con un tocco.", "Answer with one tap.")
             })
+            Chiamata.telefona(c)?.let { b.addAction(it) }
         }
         try {
             c.getSystemService(NotificationManager::class.java)?.notify(NOTIFICA_ID, b.build())
@@ -167,7 +168,14 @@ object Promemoria {
 class PromemoriaReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         when (i.action) {
-            Promemoria.AZ_SCATTA -> Promemoria.scatta(c)
+            Promemoria.AZ_SCATTA -> {
+                Promemoria.programma(c)
+                val pr = goAsync()
+                Thread {
+                    // prima guarda se la direzione ha corretto lo stato, ma al massimo 4 secondi: il promemoria parte comunque
+                    try { Thread { try { Notifiche.permessi(c) } catch (_: Exception) { } }.apply { start(); join(4000) }; Promemoria.scatta(c) } finally { pr.finish() }
+                }.start()
+            }
             Promemoria.AZ_FINE -> PresenzeWidget.aggiornaTutti(c)
             Promemoria.AZ_CONFERMA -> if (Richiesta.aperta(c)) {
                 val pr = goAsync()

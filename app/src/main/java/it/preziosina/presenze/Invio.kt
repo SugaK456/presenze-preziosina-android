@@ -23,10 +23,33 @@ import java.util.concurrent.TimeUnit
 
 /** Richiesta a Firestore: cambia SOLO lo stato del proprio pulsante (pulsanti/{codice}). */
 object Rete {
+    const val FIRESTORE = "https://firestore.googleapis.com"
+
+    /** Aggiorna solo i campi indicati di un documento che esiste già. */
+    @Throws(IOException::class)
+    fun scrivi(progetto: String, chiave: String?, documento: String, campi: org.json.JSONObject, maschera: List<String>): Int {
+        val q = if (chiave.isNullOrBlank()) "" else "?key=" + URLEncoder.encode(chiave, "UTF-8")
+        val base = "projects/$progetto/databases/(default)/documents"
+        val scrittura = org.json.JSONObject()
+            .put("update", org.json.JSONObject().put("name", "$base/$documento").put("fields", campi))
+            .put("updateMask", org.json.JSONObject().put("fieldPaths", org.json.JSONArray(maschera)))
+            .put("currentDocument", org.json.JSONObject().put("exists", true))
+        val con = URL("$FIRESTORE/v1/$base:commit$q").openConnection() as HttpURLConnection
+        try {
+            con.requestMethod = "POST"
+            con.connectTimeout = 8000
+            con.readTimeout = 8000
+            con.doOutput = true
+            con.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            con.outputStream.use { it.write(org.json.JSONObject().put("writes", org.json.JSONArray().put(scrittura)).toString().toByteArray(Charsets.UTF_8)) }
+            return con.responseCode
+        } finally { con.disconnect() }
+    }
+
     @Throws(IOException::class)
     fun invia(progetto: String, chiave: String?, codice: String, stato: String): Int {
         val q = if (chiave.isNullOrBlank()) "" else "?key=" + URLEncoder.encode(chiave, "UTF-8")
-        val url = URL("https://firestore.googleapis.com/v1/projects/$progetto/databases/(default)/documents:commit$q")
+        val url = URL("$FIRESTORE/v1/projects/$progetto/databases/(default)/documents:commit$q")
         val nome = "projects/$progetto/databases/(default)/documents/pulsanti/$codice"
         val body = "{\"writes\":[{" +
             "\"update\":{\"name\":\"$nome\",\"fields\":{\"stato\":{\"stringValue\":\"$stato\"}}}," +

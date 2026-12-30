@@ -192,3 +192,8 @@
 @media (min-width:560px){body.studente{background:#0D3A2B}}
 @media (max-height:640px){.azione{min-height:74px}.azione b{font-size:29px}.agisci{padding-top:10px}.quando{margin-top:4px!important}}
 @media (prefers-reduced-motion:reduce){.st *,.st{animation:none!important;transition:none!important}}
+
+.guida.perm h2{margin-top:auto;font-size:clamp(30px,8.6vw,38px)}.guida.perm ul{list-style:none;margin:26px 0 auto;padding:0;display:grid;gap:14px}
+.guida.perm li{background:rgba(255,255,255,.1);border-radius:20px;padding:18px;display:grid;gap:14px}.guida.perm b{font:700 21px Gabarito,sans-serif}
+.guida.perm p{font-size:17px;margin:4px 0 0;min-height:0}.guida.perm .bt{width:100%;min-height:52px}.fatto-p{font-weight:700;color:#7FDBB6}
+.guida .dopo{background:none;border:0;color:#fff;font:600 18px Figtree,sans-serif;min-height:52px;margin-top:18px;text-decoration:underline;text-underline-offset:4px;cursor:pointer}

@@ -169,7 +169,7 @@ function viewResidente(){
     <main class="vista scorre" id="v-emergenza"></main><main class="vista scorre" id="v-widget"></main><main class="vista scorre" id="v-profilo"></main>
     <nav class="barra" aria-label="${T('Sezioni', 'Sections')}">${voci.map(([k, t]) => `<button data-v="${k}"><i>${ico(ICO[k])}</i>${t}</button>`).join('')}</nav></div>`;
   const st = $('.st'), palco = $('.palco');
-  let me = null, chiestaAlle = 0, pulsanti = [], prima = true, statoVisto = null, facciaVista = '', attesaDa = 0, fermo = 0, timerMsg, timerPasso;
+  let me = null, chiestaAlle = 0, chiestaTutti = 0, chiestaMe = 0, pulsanti = [], prima = true, statoVisto = null, facciaVista = '', attesaDa = 0, fermo = 0, timerMsg, timerPasso;
 
   /* sezioni: il tasto Indietro del telefono riporta a Stato */
   function mostra(k){
@@ -227,14 +227,16 @@ function viewResidente(){
     if (me.codiceNo) { testo = T("Il tuo codice non vale più, quindi lo stato non parte. Ricollega l'app dal sito.", 'Your code is no longer valid, so your status is not sent. Link the app again from the website.'); bottone = T('Apri il sito', 'Open the website'); fai = () => NATIVO.apriSito(); }
     else if (me.chiesta && !me.ignoto) { testo = T(`La residenza chiede dove sei adesso. Risulti ${fuori ? 'fuori' : 'dentro'}.`, `The residence is asking where you are now. You are marked as ${fuori ? 'out' : 'in'}.`); bottone = fuori ? T('Sì, sono fuori', "Yes, I'm out") : T('Sì, sono dentro', "Yes, I'm in"); fai = () => NATIVO ? NATIVO.conferma() : registra(stato, false); }
     else if (me.attenta && !me.ignoto) { testo = T(`Controlla che il tuo status sia veritiero. Risulti ${fuori ? 'fuori' : 'dentro'}.`, `Check that your status is true. You are marked as ${fuori ? 'out' : 'in'}.`); bottone = T('Sì, è giusto', "Yes, that's right"); fai = () => NATIVO.conferma(); }
+    else if (me.daDirezione || (me.segnato && msDi(me.segnato) === me.aggiornato)) testo = fuori ? T('La direzione ti ha segnato fuori. Se sei in residenza, tocca Rientro.', "The residence marked you as out. If you are in the building, tap I'm back.") : T('La direzione ti ha segnato dentro. Se sei fuori, tocca Esco.', "The residence marked you as in. If you are out, tap I'm leaving.");
     else if (fuori && ore >= 48) testo = T(`Risulti fuori da ${Math.floor(ore / 24)} giorni. Se sei già rientrato, tocca Rientro. Se resti via, controlla di aver compilato il registro assenze.`, `You have been out for ${Math.floor(ore / 24)} days. If you are already back, tap I'm back. If you are staying away, check that you filled in the absence register.`);
     else if (fuori && ore > ORE_DA_VERIFICARE) testo = T(`Risulti fuori da ${Math.floor(ore)} ore. Se sei già rientrato, tocca Rientro.`, `You have been out for ${Math.floor(ore)} hours. If you are already back, tap I'm back.`);
     else if (NATIVO && !me.ignoto && me.notifiche === false) { testo = T('Le notifiche sono bloccate. Se la residenza chiede dove sei, non te ne accorgi.', 'Notifications are blocked. If the residence asks where you are, you will not notice.'); bottone = T('Consenti', 'Allow'); fai = () => NATIVO.permesso(); }
+    else if (NATIVO && !me.ignoto && me.microfono === false) { testo = T("La residenza può chiamarti nell'app, senza sapere il tuo numero. Consenti il microfono?", 'The residence can call you in the app without knowing your number. Allow the microphone?'); bottone = T('Consenti', 'Allow'); fai = () => NATIVO.microfono(); }
     else if (PUSH_IPHONE() && Notification.permission === 'default') { testo = T('Vuoi una notifica quando la residenza chiede dove sei?', 'Do you want a notification when the residence asks where you are?'); bottone = T('Attiva', 'Turn on'); fai = attivaPush; }
     else if (NATIVO && me.faseAgg === 'scarico') testo = T("Scarico la versione nuova. Alla fine l'app si chiude: riaprila.", 'Downloading the new version. The app closes when it is done: open it again.');
     else if (NATIVO && !me.ignoto && me.nuova && !me.autoAgg) { testo = T("C'è una versione nuova dell'app.", 'There is a new version of the app.'); bottone = T('Aggiorna', 'Update'); fai = () => NATIVO.aggiornaApp(); }
     else if (NATIVO && !me.ignoto && me.autoPossibile && !me.autoAgg && !me.nonOra) { testo = T("Vuoi che l'app si aggiorni da sola?", 'Do you want the app to update by itself?'); bottone = T('Attiva', 'Turn on'); fai = () => NATIVO.aggiornaApp(); dopo = () => NATIVO.nonOra(); }
-    av.classList.toggle('calmo', !me.codiceNo && !me.attenta && /versione nuova|new version|aggiorni|by itself|notific/i.test(testo));
+    av.classList.toggle('calmo', !me.codiceNo && !me.attenta && /versione nuova|new version|aggiorni|by itself|notific|microf|microph/i.test(testo));
     av.hidden = !testo; av.classList.toggle('giallo', !!me.attenta && !me.codiceNo); av.textContent = testo;
     if (bottone) { const b = document.createElement('button'); b.textContent = bottone; b.onclick = fai; av.append(b); }
     if (dopo) { const b = document.createElement('button'); b.className = 'tenue'; b.textContent = T('Non ora', 'Not now'); b.onclick = dopo; av.append(b); }
@@ -353,23 +355,33 @@ function viewResidente(){
     return `<section class="blocco"><h2>${T('Aggiornamenti', 'Updates')}</h2><p>${s}</p>${b ? `<button class="bt chiaro" id="agg" style="margin-top:14px">${b}</button>` : ''}<p class="nota" style="margin-top:12px">${T('Versione', 'Version')} ${esc(me.versione)}</p></section>`;
   }
 
+  // App Android: questo telefono riceve domande e chiamate? Se no, dice perché.
+  function pronto(){
+    if (me.chiamate == null) return '';
+    const m = me.chiamate, serve = me.serveMicrofono, ok = !m && me.notifiche && (me.microfonoSi || !serve), r = (si, t) => `<div><dt>${t}</dt><dd>${si}</dd></div>`, si = T('Sì', 'Yes'), no = 'No';
+    const perche = !m ? '' : m === 'attesa' ? T('Sto collegando il telefono, ci vuole qualche secondo.', 'Connecting this phone, it takes a few seconds.') : m === 'rete' ? T('Manca la rete. Riprova quando sei online.', 'You are offline. Try again when connected.')
+      : m === 'link' ? T("Ricollega l'app: apri il sito e tocca «Collega l'app».", 'Link the app again: open the website and tap “Link the app”.') : m === 'sito' ? T("Le notifiche non sono ancora attive sul sito della residenza (manca appAndroid).", 'Notifications are not active on the residence website yet (appAndroid is missing).')
+      : m.startsWith('dati') ? T('Il database ha rifiutato questo telefono. Codice ', 'The database refused this phone. Code ') + esc(m.slice(5)) + '.' : T('Google non registra questo telefono: ', 'Google cannot register this phone: ') + esc(m.slice(7));
+    return `<section class="blocco"><h2>${T('Notifiche e chiamate', 'Notifications and calls')}</h2><dl class="dati">${r(m ? no : si, T('Telefono registrato', 'Phone registered'))}${r(me.notifiche ? si : no, T('Notifiche consentite', 'Notifications allowed'))}${serve || me.microfonoSi ? r(me.microfonoSi ? si : no, T('Microfono consentito', 'Microphone allowed')) : ''}</dl>
+      ${perche ? `<p class="nota" style="margin-top:12px">${perche}</p>` : ''}${ok ? '' : `<button class="bt chiaro" id="ripr" style="margin-top:14px">${m ? T('Riprova', 'Try again') : !me.notifiche ? T('Consenti le notifiche', 'Allow notifications') : T('Consenti il microfono', 'Allow the microphone')}</button>`}</section>`;
+  }
   function disegnaProfilo(){
     const el = $('#v-profilo'), fuori = me.stato === 'fuori', ul = a => `<ul>${a.map(x => `<li>${x}</li>`).join('')}</ul>`;
     const collegamento = `<section class="blocco"><h2>${T('App collegata', 'App linked')}</h2><p>${me.nome ? T("C'è un errore nei tuoi dati? Dillo in reception, poi ricollega l'app dal sito.", 'Something wrong in your details? Tell reception, then link the app again from the website.') : T("Per vedere qui nome e piano, apri il sito e tocca di nuovo «Collega l'app».", 'To see your name and floor here, open the website and tap “Link the app” again.')}</p>
         <button class="bt chiaro" id="sito" style="margin-top:14px">${T('Apri il sito', 'Open the website')}</button>
-        <p class="nota" style="margin-top:12px">${T("Se cambi stato dal sito, qui non lo vedi: l'app mostra l'ultimo tocco fatto da questo telefono.", 'If you change your status on the website, you will not see it here: the app shows the last tap made on this phone.')}</p></section>${aggiornamenti()}`;
+        <p class="nota" style="margin-top:12px">${T("Se cambi stato dal sito, qui non lo vedi: l'app mostra l'ultimo tocco fatto da questo telefono.", 'If you change your status on the website, you will not see it here: the app shows the last tap made on this phone.')}</p></section>${pronto()}${aggiornamenti()}`;
     el.innerHTML = `<div class="capo"><h1>${T('Il tuo profilo', 'Your profile')}</h1><div class="badge2 ${fuori ? 'fuori' : ''}"><svg class="faccia" viewBox="-72 -127 60 68" aria-hidden="true"><g>${personaggio(fuori ? 'fuori' : 'dentro', '')}</g></svg><div><b>${esc(nomeCompleto(me))}</b><div class="num">${esc(me.camera)}</div><small>${T('Stanza', 'Room')}${me.piano != null && me.piano !== '' ? ', ' + pianoTesto(esc(me.piano)) : ''}</small></div></div></div>
       ${NATIVO ? collegamento : `<section class="blocco"><h2>${T('I tuoi dati', 'Your details')}</h2><dl class="dati"><div><dt>${T('Telefono', 'Phone')}</dt><dd>${esc(me.telefono) || T('Non inserito', 'Not added')}</dd></div><div><dt>Email</dt><dd>${esc(store.myId())}</dd></div></dl>
         <p class="nota" style="margin-top:12px">${T("C'è un errore? Dillo in reception: li corregge lo staff. Il telefono serve per chiamarti in un'emergenza.", 'Something wrong? Tell reception: the staff will fix it. Your phone number is used to call you in an emergency.')}</p></section>`}
       <section class="campo"><h2>${T('Chi vede cosa', 'Who sees what')}</h2><div class="duecol"><div><h3>${T('Lo staff vede', 'The staff see')}</h3>${ul(T(['Nome e stanza', 'Telefono ed email', 'Se sei dentro o fuori', 'Da quando'], ['Name and room', 'Phone and email', 'If you are in or out', 'Since when']))}</div><div><h3>${T('Nessuno vede', 'Nobody sees')}</h3>${ul(T(['Dove ti trovi', 'Con chi sei', 'Le uscite passate'], ['Where you are', 'Who you are with', 'Your past exits']))}</div></div>
         <p style="margin-top:16px">${T("L'app tiene solo l'ultimo stato. Serve per le emergenze.", 'The app keeps only your latest status. It is there for emergencies.')}</p></section>
-      <section class="blocco"><div class="pila" style="margin:0"><button class="bt chiaro" id="lin2">${T('Switch to English', "Passa all'italiano")}</button><button class="bt chiaro" id="riguida">${T('Rivedi come funziona', 'See how it works again')}</button>${NATIVO ? `<button class="bt chiaro" id="staff">${T('Sei dello staff? Apri la lista', 'Are you staff? Open the list')}</button>` : ''}${store.demo ? '' : `<button class="bt quieto" id="esci">${NATIVO ? T("Scollega l'app", 'Unlink the app') : T("Disconnetti l'account", 'Sign out')}</button>`}</div></section>
+      <section class="blocco"><div class="pila" style="margin:0"><button class="bt chiaro" id="lin2">${T('Switch to English', "Passa all'italiano")}</button><button class="bt chiaro" id="riguida">${T('Rivedi come funziona', 'See how it works again')}</button>${store.demo ? '' : `<button class="bt quieto" id="esci">${NATIVO ? T("Scollega l'app", 'Unlink the app') : T("Disconnetti l'account", 'Sign out')}</button>`}</div></section>
       ${store.demo ? `<section class="blocco"><h2>${T('Strumenti di prova', 'Trial tools')}</h2><p>${T("Nell'app vera questa parte non c'è.", 'This part is not in the real app.')}</p><div class="pila"><select id="chi-prova" aria-label="${T('Studente di prova', 'Trial student')}"></select>
         <button class="bt chiaro" id="rete">${demoSenzaRete ? T('Riattiva la rete', 'Go back online') : T("Simula l'assenza di rete", 'Simulate being offline')}</button><button class="bt chiaro" id="vecchio">${T('Simula: fuori da 30 ore', 'Simulate: out for 30 hours')}</button><a class="bt chiaro" href="#staff">${T('Apri la vista dello staff', 'Open the staff view')}</a><a class="bt chiaro" href="#accesso">${T("Vedi l'accesso dello staff", 'See the staff sign-in')}</a><button class="bt quieto" id="azzera">${T('Azzera i dati di prova', 'Reset trial data')}</button></div></section>` : ''}`;
     $('#lin2').onclick = () => cambiaLingua(viewResidente);
     $('#riguida').onclick = guida;
     $('#esci')?.addEventListener('click', async () => { if (await chiedi(T('Per segnare quando esci e rientri dovrai accedere di nuovo. Ti disconnetto?', 'You will have to sign in again to save when you leave and return. Sign out?'), T('Disconnetti', 'Sign out'))) store.logout(); });
-    if (NATIVO) { $('#agg')?.addEventListener('click', () => NATIVO.aggiornaApp()); $('#staff').onclick = () => NATIVO.apriStaff(); $('#sito').onclick = () => NATIVO.apriSito(); $('#esci').replaceWith($('#esci').cloneNode(true)); $('#esci').onclick = async () => { if (await chiedi(T('Il widget e i promemoria smettono di funzionare. Scollego l\'app?', 'The widget and reminders will stop working. Unlink the app?'), T('Scollega', 'Unlink'))) NATIVO.scollega(); }; }
+    if (NATIVO) { $('#ripr')?.addEventListener('click', () => me.chiamate ? NATIVO.riprovaNotifiche() : !me.notifiche ? NATIVO.permesso() : NATIVO.microfono()); $('#agg')?.addEventListener('click', () => NATIVO.aggiornaApp()); $('#sito').onclick = () => NATIVO.apriSito(); $('#esci').replaceWith($('#esci').cloneNode(true)); $('#esci').onclick = async () => { if (await chiedi(T('Il widget e i promemoria smettono di funzionare. Scollego l\'app?', 'The widget and reminders will stop working. Unlink the app?'), T('Scollega', 'Unlink'))) NATIVO.scollega(); }; }
     if (!store.demo) return;
     const s = $('#chi-prova'), u = store.subscribeAll(d => { s.innerHTML = Object.entries(d).sort((a, b) => ordina(a[1], b[1])).map(([id, r]) => `<option value="${esc(id)}" ${id === store.myId() ? 'selected' : ''}>${esc(r.camera)}, ${esc(nomeCompleto(r))}</option>`).join(''); }); u();
     s.onchange = () => { statoVisto = null; offriAnnulla(null); store.setMyId(s.value); };
@@ -384,6 +396,21 @@ function viewResidente(){
   }
   const mostraStato = () => st.querySelector('[data-v=stato]').click();
 
+  /* App Android: i permessi che servono, tutti in una schermata. Se mancano torna una volta al giorno; si può sempre rimandare. */
+  function permessi(){
+    if (!NATIVO || me.ignoto || me.chiamate == null) return;
+    const mancaN = me.notifiche === false, mancaM = me.serveMicrofono && !me.microfonoSi, oggi = new Date().toDateString(); let g = st.querySelector('.guida.perm');
+    const colora = () => coloreBarra(sezione === 'stato' && me.stato === 'fuori' ? '#C2372E' : '#1C6E52'), via = () => { g.remove(); colora(); };
+    if (!mancaN && !mancaM) return g && via();
+    if (!g) {
+      if (st.querySelector('.guida') || memoria.get('preziosina_guida') !== '1' || memoria.get('preziosina_permessi') === oggi || me.chiesta || me.attenta || sezione !== 'stato') return;
+      g = document.createElement('div'); g.className = 'guida perm p2'; g.setAttribute('role', 'dialog'); g.setAttribute('aria-modal', 'true'); st.append(g);
+    }
+    const voce = (manca, t, p, id) => `<li><div><b>${t}</b><p>${p}</p></div>${manca ? `<button class="bt" id="${id}">${T('Consenti', 'Allow')}</button>` : `<span class="fatto-p">${T('Fatto', 'Done')}</span>`}</li>`;
+    g.innerHTML = `<h2>${T("Così ti raggiungiamo in un'emergenza", 'How we reach you in an emergency')}</h2><ul>${voce(mancaN, T('Notifiche', 'Notifications'), T('La residenza può chiederti se sei dentro o fuori.', 'The residence can ask if you are in or out.'), 'p-not')}${me.serveMicrofono ? voce(mancaM, T('Microfono', 'Microphone'), T('Non hai dato il numero, quindi la residenza può chiamarti solo nell\'app. Si usa solo se rispondi a una chiamata.', 'You did not give a phone number, so the residence can only call you in the app. It is used only if you answer a call.'), 'p-mic') : ''}</ul><button class="dopo" id="p-dopo">${T('Non ora', 'Not now')}</button>`;
+    g.querySelector('#p-not')?.addEventListener('click', () => NATIVO.permesso()); g.querySelector('#p-mic')?.addEventListener('click', () => NATIVO.microfono());
+    g.querySelector('#p-dopo').onclick = () => { memoria.set('preziosina_permessi', oggi); via(); }; coloreBarra('#0D3A2B', '#0D3A2B');
+  }
   function guida(){
     let i = 0; const g = document.createElement('div'); g.className = 'guida'; g.setAttribute('role', 'dialog'); g.setAttribute('aria-modal', 'true');
     const pag = [
@@ -392,14 +419,14 @@ function viewResidente(){
       [figura('fuori', me.camera), T('Serve se scatta un allarme', 'It matters if an alarm goes off'), T("Dice ai soccorsi chi cercare. Se dimentichi di segnare il rientro, nessuno sa che sei dentro.", 'It tells rescuers who to look for. If you forget to tap when you return, nobody knows you are inside.')]];
     const pagina = () => { const [f, t, p] = pag[i]; g.className = 'guida p' + i;
       g.innerHTML = `<div class="testa-d" style="justify-content:flex-end">${i < 2 ? `<button class="tondo" id="salta">${T('Salta', 'Skip')}</button>` : '<span style="height:40px"></span>'}</div><div class="fig">${f}</div><h2>${t}</h2><p>${p}</p><div class="punti" aria-hidden="true">${pag.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div><button class="bt" id="avanti">${i < 2 ? T('Avanti', 'Next') : T('Ho capito', 'Got it')}</button>`;
-      const fine = () => { memoria.set('preziosina_guida', '1'); g.remove(); NATIVO?.chiediNotifiche(); coloreBarra(sezione === 'stato' && me.stato === 'fuori' ? '#C2372E' : '#1C6E52'); };
+      const fine = () => { memoria.set('preziosina_guida', '1'); g.remove(); coloreBarra(sezione === 'stato' && me.stato === 'fuori' ? '#C2372E' : '#1C6E52'); permessi(); };
       const tinta = ['#1C6E52', '#C2372E', '#0D3A2B'][i]; coloreBarra(tinta, tinta);
       g.querySelector('#salta')?.addEventListener('click', fine);
       const a = g.querySelector('#avanti'); a.onclick = () => i < 2 ? (i++, pagina()) : fine(); a.focus({ preventScroll: true, focusVisible: false }); };
     st.append(g); pagina();
   }
 
-  function ridisegna(){ if (me) { if (store.demo) me = { ...me, _pending: demoSenzaRete }; disegnaStato(); disegnaWidget(); disegnaProfilo(); } }
+  function ridisegna(){ if (me) { if (store.demo) me = { ...me, _pending: demoSenzaRete }; disegnaStato(); disegnaWidget(); disegnaProfilo(); if (!prima) permessi(); } }
   function assente(err){
     if (NATIVO) {
       sezione = 'stato'; coloreBarra('#1C6E52', '#1C6E52');
@@ -419,12 +446,12 @@ function viewResidente(){
     if (!r) { if (pendingSet) clearSetParam(); me = null; return assente(err); }
     if (!$('#sw')) return viewResidente();               // appena aggiunto all'elenco: ricostruisci l'app
     const eraPrima = prima; prima = false; me = r; pulsanti = p || []; ridisegna();
-    if (eraPrima) { disegnaEmergenza(); if (memoria.get('preziosina_guida') !== '1' && !pendingSet) guida(); else NATIVO?.chiediNotifiche(); }
+    if (eraPrima) { disegnaEmergenza(); if (memoria.get('preziosina_guida') !== '1' && !pendingSet) guida(); else permessi(); }
     if (pendingSet) { const s = pendingSet; clearSetParam(); sezione = 'stato'; mostra('stato'); registra(s, true); }
   });
   cleanup.push(unsub);
   if (!st.querySelector('#sw')) return;
-  if (!NATIVO) { cleanup.push(store.subscribeRichiesta(q => { chiestaAlle = q || 0; if (me) disegnaStato(); })); if (PUSH_IPHONE() && Notification.permission === 'granted') store.attivaPush().catch(() => {}); }
+  if (!NATIVO) { const ch = () => { chiestaAlle = Math.max(chiestaTutti, chiestaMe); if (me) disegnaStato(); }; cleanup.push(store.subscribeRichiesta(q => { chiestaTutti = q || 0; ch(); }), store.subscribeMiaDomanda(q => { chiestaMe = q || 0; ch(); })); if (PUSH_IPHONE() && Notification.permission === 'granted') store.attivaPush().catch(() => {}); }
   const rete = () => ridisegna(), t = setInterval(() => me && disegnaStato(), 5000);
   addEventListener('online', rete); addEventListener('offline', rete);
   cleanup.push(() => { removeEventListener('online', rete); removeEventListener('offline', rete); clearInterval(t); clearTimeout(timerMsg); clearTimeout(timerPasso); });
