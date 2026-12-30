@@ -1,4 +1,4 @@
-// Versione 2: domanda a tutti, domanda a una persona sola, chiamate nell'app.
+// Versione 3: domanda a tutti, domanda a una persona sola, chiamate nell'app, promemoria agli iPhone.
 // Manda le notifiche ai residenti. Va su script.google.com, con lo stesso account Google
 // che è Proprietario del progetto Firebase. Nessuna password qui dentro: usa il permesso di quell'account.
 const PROGETTO = 'presenze-preziosina';
@@ -99,4 +99,53 @@ function spiega(r) {
 function prova() {
   const r = UrlFetchApp.fetchAll([richiesta(android({ tipo: 'prova' }), true)])[0];
   console.log(r.getResponseCode() === 200 ? 'TUTTO A POSTO. Ora puoi fare la distribuzione.' : 'NON FUNZIONA. ' + spiega(r));
+}
+
+// ---------------- promemoria agli iPhone ----------------
+// Sugli Android ci pensa l'app. Google fa partire questi con uno scarto fino a 15 minuti.
+const ORARI = [[9, 0], [13, 0], [18, 30], [22, 0]];
+
+/** Tutti i documenti di una raccolta, letti con i permessi del proprietario del progetto. */
+function raccolta(nome) {
+  const out = {}; let pagina = '';
+  do {
+    const r = UrlFetchApp.fetch(DATI + nome + '?pageSize=300' + (pagina ? '&pageToken=' + encodeURIComponent(pagina) : ''),
+      { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'x-goog-user-project': PROGETTO }, muteHttpExceptions: true });
+    if (r.getResponseCode() !== 200) throw new Error('non riesco a leggere ' + nome + '. ' + spiega(r));
+    const j = JSON.parse(r.getContentText());
+    (j.documents || []).forEach(d => { out[d.name.split('/').pop()] = d.fields || {}; });
+    pagina = j.nextPageToken || '';
+  } while (pagina);
+  return out;
+}
+
+/** La chiamano gli orari qui sopra: chiede a ogni iPhone se lo stato è ancora giusto. */
+function promemoria() {
+  const ultima = raccolta('richieste').ultima;
+  if (ultima && Date.now() - new Date(ultima.quando.timestampValue).getTime() < 30 * 60 * 1000) return console.log('Saltato: la residenza lo ha appena chiesto.');
+  const iphone = raccolta('avvisi'), persone = raccolta('pubblici');
+  const lista = Object.keys(iphone).filter(id => persone[id] && iphone[id].token && !(iphone[id].promemoria && iphone[id].promemoria.booleanValue === false));
+  let arrivati = 0;
+  for (let i = 0; i < lista.length; i += 50) {
+    const gruppo = lista.slice(i, i + 50);
+    UrlFetchApp.fetchAll(gruppo.map(id => richiesta({ token: iphone[id].token.stringValue,
+      data: { tipo: 'dove', promemoria: '1', stato: persone[id].stato.stringValue }, webpush: { headers: { Urgency: 'high', TTL: '3600' } } }, false)))
+      .forEach(r => { if (r.getResponseCode() === 200) arrivati++; });
+  }
+  console.log('Promemoria mandati: ' + arrivati + ' su ' + lista.length + '.');
+}
+
+/** Da eseguire una volta dall'editor. Rifarlo non crea doppioni e non manda niente. */
+function attivaPromemoria() {
+  const n = Object.keys(raccolta('avvisi')).length; raccolta('pubblici');
+  togliOrari();
+  ORARI.forEach(o => ScriptApp.newTrigger('promemoria').timeBased().everyDays(1).atHour(o[0]).nearMinute(o[1]).inTimezone('Europe/Rome').create());
+  console.log('PROMEMORIA ATTIVI, ' + ORARI.length + ' al giorno. iPhone registrati adesso: ' + n + '.');
+}
+
+/** Per spegnerli tutti. */
+function spegniPromemoria() { togliOrari(); console.log('Promemoria spenti.'); }
+
+function togliOrari() {
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'promemoria').forEach(t => ScriptApp.deleteTrigger(t));
 }

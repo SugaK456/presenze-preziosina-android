@@ -712,8 +712,16 @@ async function firebaseStore(cfg){
       mioRid ||= (await F.getDoc(D('residenti', email))).data()?.rid; if (!mioRid) throw new Error('riprova più tardi.');
       if (Notification.permission !== 'granted' && await Notification.requestPermission() !== 'granted') return false;
       const M = await import(B + 'firebase-messaging.js'), token = await M.getToken(M.getMessaging(fapp), { serviceWorkerRegistration: await navigator.serviceWorker.ready });
-      await F.setDoc(F.doc(db, 'avvisi', mioRid), { token, aggiornato: F.serverTimestamp() }); return true;
+      await F.setDoc(F.doc(db, 'avvisi', mioRid), { token, aggiornato: F.serverTimestamp() }, { merge: true }); memoria.set('preziosina_push', token); return true;
     },
+    // il codice delle notifiche può cambiare: aprendo l'app si controlla e, se serve, si riscrive
+    async statoPush(){
+      mioRid ||= (await F.getDoc(D('residenti', email))).data()?.rid; if (!mioRid) return null;
+      let d = await F.getDocFromServer(D('avvisi', mioRid));
+      try { const M = await import(B + 'firebase-messaging.js'), token = await M.getToken(M.getMessaging(fapp), { serviceWorkerRegistration: await navigator.serviceWorker.ready }); if (token && token !== d.data()?.token) { await F.setDoc(D('avvisi', mioRid), { token, aggiornato: F.serverTimestamp() }, { merge: true }); return d.data()?.promemoria !== false; } } catch (e) { console.warn('codice notifiche:', e.message); }
+      return d.exists() ? d.data().promemoria !== false : null;
+    },
+    async promemoriaPush(si){ await F.updateDoc(D('avvisi', mioRid), { promemoria: si, aggiornato: F.serverTimestamp() }); },
     // controllo del ruolo in background (es. appena aggiunto allo staff)
     async aggiornaRuolo(){ try { return await leggiRuolo(); } catch { return null; } },
     async login(){
@@ -1280,6 +1288,11 @@ function viewResidente(){
     return `<section class="blocco"><h2>${T('Aggiornamenti', 'Updates')}</h2><p>${s}</p>${b ? `<button class="bt chiaro" id="agg" style="margin-top:14px">${b}</button>` : ''}<p class="nota" style="margin-top:12px">${T('Versione', 'Version')} ${esc(me.versione)}</p></section>`;
   }
 
+  // iPhone con le notifiche attive: promemoria agli orari fissi. null = non ancora saputo
+  let promI = null;
+  const iphonePronto = () => PUSH_IPHONE() && Notification.permission === 'granted';
+  const leggiPromI = () => iphonePronto() && store.statoPush?.().then(x => { promI = x; if (me && sezione === 'profilo') disegnaProfilo(); }).catch(() => {});
+  const promemoriaIphone = () => promI == null ? '' : `<section class="blocco"><button class="riga-sw" id="promi" role="switch" aria-checked="${promI}"><span><b>${T('Promemoria', 'Reminders')}</b><small>${T('Verso le 9, 13, 18:30 e 22 ti chiede se sei ancora dentro o fuori', 'Around 9:00, 13:00, 18:30 and 22:00 it asks if you are still in or out')}</small></span><i></i></button><p class="nota" style="margin-top:12px">${T('Se la residenza chiede dove sei, la notifica arriva comunque.', 'If the residence asks where you are, that notification always arrives.')}</p></section>`;
   // App Android: questo telefono riceve domande e chiamate? Se no, dice perché.
   function pronto(){
     if (me.chiamate == null) return '';
@@ -1298,13 +1311,14 @@ function viewResidente(){
     el.innerHTML = `<div class="capo"><h1>${T('Il tuo profilo', 'Your profile')}</h1><div class="badge2 ${fuori ? 'fuori' : ''}"><svg class="faccia" viewBox="-72 -127 60 68" aria-hidden="true"><g>${personaggio(fuori ? 'fuori' : 'dentro', '')}</g></svg><div><b>${esc(nomeCompleto(me))}</b><div class="num">${esc(me.camera)}</div><small>${T('Stanza', 'Room')}${me.piano != null && me.piano !== '' ? ', ' + pianoTesto(esc(me.piano)) : ''}</small></div></div></div>
       ${NATIVO ? collegamento : `<section class="blocco"><h2>${T('I tuoi dati', 'Your details')}</h2><dl class="dati"><div><dt>${T('Telefono', 'Phone')}</dt><dd>${esc(me.telefono) || T('Non inserito', 'Not added')}</dd></div><div><dt>Email</dt><dd>${esc(store.myId())}</dd></div></dl>
         <p class="nota" style="margin-top:12px">${T("C'è un errore? Dillo in reception: li corregge lo staff. Il telefono serve per chiamarti in un'emergenza.", 'Something wrong? Tell reception: the staff will fix it. Your phone number is used to call you in an emergency.')}</p></section>`}
-      <section class="campo"><h2>${T('Chi vede cosa', 'Who sees what')}</h2><div class="duecol"><div><h3>${T('Lo staff vede', 'The staff see')}</h3>${ul(T(['Nome e stanza', 'Telefono ed email', 'Se sei dentro o fuori', 'Da quando'], ['Name and room', 'Phone and email', 'If you are in or out', 'Since when']))}</div><div><h3>${T('Nessuno vede', 'Nobody sees')}</h3>${ul(T(['Dove ti trovi', 'Con chi sei', 'Le uscite passate'], ['Where you are', 'Who you are with', 'Your past exits']))}</div></div>
+      ${promemoriaIphone()}<section class="campo"><h2>${T('Chi vede cosa', 'Who sees what')}</h2><div class="duecol"><div><h3>${T('Lo staff vede', 'The staff see')}</h3>${ul(T(['Nome e stanza', 'Telefono ed email', 'Se sei dentro o fuori', 'Da quando'], ['Name and room', 'Phone and email', 'If you are in or out', 'Since when']))}</div><div><h3>${T('Nessuno vede', 'Nobody sees')}</h3>${ul(T(['Dove ti trovi', 'Con chi sei', 'Le uscite passate'], ['Where you are', 'Who you are with', 'Your past exits']))}</div></div>
         <p style="margin-top:16px">${T("L'app tiene solo l'ultimo stato. Serve per le emergenze.", 'The app keeps only your latest status. It is there for emergencies.')}</p></section>
       <section class="blocco"><div class="pila" style="margin:0"><button class="bt chiaro" id="lin2">${T('Switch to English', "Passa all'italiano")}</button><button class="bt chiaro" id="riguida">${T('Rivedi come funziona', 'See how it works again')}</button>${store.demo ? '' : `<button class="bt quieto" id="esci">${NATIVO ? T("Scollega l'app", 'Unlink the app') : T("Disconnetti l'account", 'Sign out')}</button>`}</div></section>
       ${store.demo ? `<section class="blocco"><h2>${T('Strumenti di prova', 'Trial tools')}</h2><p>${T("Nell'app vera questa parte non c'è.", 'This part is not in the real app.')}</p><div class="pila"><select id="chi-prova" aria-label="${T('Studente di prova', 'Trial student')}"></select>
         <button class="bt chiaro" id="rete">${demoSenzaRete ? T('Riattiva la rete', 'Go back online') : T("Simula l'assenza di rete", 'Simulate being offline')}</button><button class="bt chiaro" id="vecchio">${T('Simula: fuori da 30 ore', 'Simulate: out for 30 hours')}</button><a class="bt chiaro" href="#staff">${T('Apri la vista dello staff', 'Open the staff view')}</a><a class="bt chiaro" href="#ingresso">${T("Vedi l'accesso degli studenti", 'See the student sign-in')}</a><a class="bt chiaro" href="#accesso">${T("Vedi l'accesso dello staff", 'See the staff sign-in')}</a><button class="bt quieto" id="azzera">${T('Azzera i dati di prova', 'Reset trial data')}</button></div></section>` : ''}`;
     $('#lin2').onclick = () => cambiaLingua(viewResidente);
     $('#riguida').onclick = guida;
+    $('#promi')?.addEventListener('click', async () => { const v = !promI; promI = v; disegnaProfilo(); try { await store.promemoriaPush(v); } catch (e) { promI = !v; disegnaProfilo(); avvisa(T('Non salvato: ', 'Not saved: ') + e.message); } });
     $('#esci')?.addEventListener('click', async () => { if (await chiedi(T('Per segnare quando esci e rientri dovrai accedere di nuovo. Ti disconnetto?', 'You will have to sign in again to save when you leave and return. Sign out?'), T('Disconnetti', 'Sign out'))) store.logout(); });
     if (NATIVO) { $('#ripr')?.addEventListener('click', () => me.chiamate ? NATIVO.riprovaNotifiche() : !me.notifiche ? NATIVO.permesso() : NATIVO.microfono()); $('#agg')?.addEventListener('click', () => NATIVO.aggiornaApp()); $('#sito').onclick = () => NATIVO.apriSito(); $('#esci').replaceWith($('#esci').cloneNode(true)); $('#esci').onclick = async () => { if (await chiedi(T('Il widget e i promemoria smettono di funzionare. Scollego l\'app?', 'The widget and reminders will stop working. Unlink the app?'), T('Scollega', 'Unlink'))) NATIVO.scollega(); }; }
     if (!store.demo) return;
@@ -1317,7 +1331,7 @@ function viewResidente(){
   async function attivaPush(){
     try { const ok = await store.attivaPush(); if (!ok) avvisa(T('Notifiche non consentite. Puoi attivarle dalle Impostazioni dell\'iPhone, alla voce Notifiche.', 'Notifications not allowed. You can turn them on in the iPhone Settings, under Notifications.')); }
     catch (e) { avvisa(T('Non riesco ad attivare le notifiche: ', 'Cannot turn on notifications: ') + e.message); }
-    ridisegna();
+    ridisegna(); leggiPromI();
   }
   const mostraStato = () => st.querySelector('[data-v=stato]').click();
 
@@ -1371,7 +1385,7 @@ function viewResidente(){
     if (!r) { if (pendingSet) clearSetParam(); me = null; return assente(err); }
     if (!$('#sw')) return viewResidente();               // appena aggiunto all'elenco: ricostruisci l'app
     const eraPrima = prima; prima = false; me = r; pulsanti = p || []; ridisegna();
-    if (eraPrima) { disegnaEmergenza(); if (memoria.get('preziosina_guida') !== '1' && !pendingSet) guida(); else permessi(); }
+    if (eraPrima) { leggiPromI(); disegnaEmergenza(); if (memoria.get('preziosina_guida') !== '1' && !pendingSet) guida(); else permessi(); }
     if (pendingSet) { const s = pendingSet; clearSetParam(); sezione = 'stato'; mostra('stato'); registra(s, true); }
   });
   cleanup.push(unsub);

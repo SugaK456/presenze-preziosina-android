@@ -2,7 +2,7 @@
 // HTML: subito dalla cache, aggiornamento in sottofondo (la nuova versione arriva al prossimo avvio).
 // config.js e residenza.js: rete con attesa massima di 1,5 s, poi cache.
 // Librerie Firebase e file statici: prima la cache.
-const CACHE = 'preziosina-v19';
+const CACHE = 'preziosina-v20';
 const SHELL = ['./', './index.html', './manifest.json', './font/gabarito.woff2', './font/figtree.woff2', './font/figtree-ext.woff2', './icon-192.png', './icon-512.png', './esco-96.png', './rientro-96.png', './mascotte/icona.png'];
 
 self.addEventListener('install', e => {
@@ -53,6 +53,9 @@ const IT = (self.navigator.language || 'it').toLowerCase().startsWith('it');
 self.addEventListener('push', e => {
   let d = {}; try { const j = e.data.json(); d = j.data || j; } catch {}
   if (d.tipo !== 'dove') return;
+  // promemoria agli orari fissi: tipo "dove" anche qui, così una versione vecchia mostra comunque qualcosa
+  if (d.promemoria) { const f = d.stato === 'fuori'; return e.waitUntil(self.registration.showNotification(f ? (IT ? 'Sei ancora fuori?' : 'Are you still out?') : (IT ? 'Sei ancora dentro?' : 'Are you still in?'), {
+    body: f ? (IT ? 'Se sei rientrato, tocca qui e segna Rientro.' : "If you are back, tap here and mark I'm back.") : (IT ? 'Se sei uscito, tocca qui e segna Esco.' : "If you have left, tap here and mark I'm leaving."), icon: './icon-192.png', tag: 'promemoria', renotify: true })); }
   e.waitUntil(self.registration.showNotification(IT ? 'La residenza chiede: dove sei?' : 'The residence asks: where are you?', {
     body: IT ? 'Tocca e conferma se sei dentro o fuori.' : 'Tap and confirm if you are in or out.', icon: './icon-192.png', tag: 'dove', renotify: true }));
 });

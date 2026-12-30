@@ -205,8 +205,11 @@ service cloud.firestore {
     // Codice per mandare le notifiche a un iPhone. Lo scrive il residente, lo usa lo staff per l'invio.
     match /avvisi/{rid} {
       allow read: if isPersonale();
+      allow get: if signedIn() && mioRid() == rid;
+      // promemoria = false: niente notifiche agli orari fissi, ma "Dove sei?" arriva sempre
       allow create, update: if signedIn() && mioRid() == rid
-        && request.resource.data.keys().hasOnly(['token', 'aggiornato'])
+        && request.resource.data.keys().hasOnly(['token', 'aggiornato', 'promemoria'])
+        && (!('promemoria' in request.resource.data) || request.resource.data.promemoria is bool)
         && request.resource.data.token is string && request.resource.data.token.size() <= 1000
         && request.resource.data.aggiornato == request.time;
       allow delete: if isPersonale() || (signedIn() && mioRid() == rid);
