@@ -101,9 +101,56 @@ function viewLogin(){
     <h1>${T('Dentro o fuori? Basta un tocco.', 'In or out? One tap.')}</h1>
     <p>${T("Se c'è un'emergenza, i soccorsi sanno chi cercare nella residenza.", 'In an emergency, rescuers know who to look for in the residence.')}</p>
     <button class="bt" id="go">${T('Accedi con Google', 'Sign in with Google')}</button>
-    <p>${T("Usa l'account che hai comunicato alla residenza.", 'Use the account you gave to the residence.')}</p></main></div>`;
-  $('#lin').onclick = () => cambiaLingua(viewLogin);
+    <button class="bt velato2" id="mail">${T('Accedi con email e password', 'Sign in with email and password')}</button>
+    <p>${T('Prima volta e non usi Google?', 'First time, and not using Google?')} <button class="testo-b" id="nuovo">${T('Crea un account', 'Create an account')}</button></p></main></div>`;
+  $('#lin').onclick = () => cambiaLingua(viewLogin); $('#mail').onclick = () => viewEmail('entra'); $('#nuovo').onclick = () => viewEmail('nuovo');
   $('#go').onclick = () => store.login();
+}
+
+/* ---------- Residenti con la propria email (Outlook, iCloud…): entra, crea account, password dimenticata ---------- */
+const erroreEmail = e => ({
+  'auth/email-already-in-use': T('Hai già un account con questa email. Torna indietro e accedi. Se non ricordi la password, usa «Password dimenticata».', 'You already have an account with this email. Go back and sign in. If you forgot the password, use “Forgot password”.'),
+  'auth/invalid-email': T("Controlla l'indirizzo email.", 'Check the email address.'),
+  'auth/weak-password': T('Password troppo semplice: usane una più lunga.', 'Password too weak: use a longer one.'),
+  'auth/password-does-not-meet-requirements': T('Password troppo semplice: usane una più lunga.', 'Password too weak: use a longer one.'),
+  'auth/too-many-requests': T('Troppi tentativi. Aspetta qualche minuto.', 'Too many attempts. Wait a few minutes.'),
+  'auth/network-request-failed': T('Sei senza rete. Serve internet.', 'You are offline. You need internet.'),
+  'auth/operation-not-allowed': T("L'accesso con email non è ancora attivo. Avvisa la residenza.", 'Email sign-in is not active yet. Tell the residence.')
+}[e.code] || (/invalid|wrong|not-found/.test(e.code || '') ? T('Email o password sbagliate. Se non hai ancora un account, crealo.', 'Wrong email or password. If you have no account yet, create one.') : T('Non ha funzionato: ', 'It did not work: ') + e.message));
+function viewEmail(modo, mail = ''){
+  clean(); document.body.classList.add('studente'); coloreBarra('#1C6E52'); const nuovo = modo === 'nuovo', persa = modo === 'persa', V = [T('Mostra', 'Show'), T('Nascondi', 'Hide')];
+  app.innerHTML = `<div class="st"><main class="ingresso"><div class="testa-d" style="justify-content:space-between"><button class="tondo" id="ind">${T('Indietro', 'Back')}</button><button class="tondo" id="lin">${T('English', 'Italiano')}</button></div>
+    <form class="accesso" novalidate><h1>${nuovo ? T('Crea un account', 'Create an account') : persa ? T('Password dimenticata', 'Forgot password') : T('Accedi con la tua email', 'Sign in with your email')}</h1>
+      <p>${persa ? T('Ti mandiamo un link per sceglierne una nuova.', 'We will send you a link to choose a new one.') : T("Usa l'email che hai comunicato alla residenza.", 'Use the email you gave to the residence.')}</p>
+      <label for="em">Email</label><input id="em" type="email" autocomplete="username" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc(mail)}">
+      ${persa ? '' : campoPassword('pa', nuovo ? T('Scegli una password, almeno 8 caratteri', 'Choose a password, at least 8 characters') : 'Password', nuovo ? 'new-password' : 'current-password', V)}
+      ${nuovo ? `<p class="nota2">${T('Non usare la password della tua casella email.', 'Do not use the password of your email account.')}</p>` : ''}
+      <p class="err3" role="alert"></p><button class="bt" type="submit">${nuovo ? T('Crea account', 'Create account') : persa ? T('Manda il link', 'Send the link') : T('Accedi', 'Sign in')}</button>
+      ${nuovo ? `<button class="testo-b" type="button" data-a="entra">${T('Ho già un account', 'I already have an account')}</button>` : persa ? '' : `<button class="testo-b" type="button" data-a="nuovo">${T('Crea un account', 'Create an account')}</button><button class="testo-b" type="button" data-a="persa">${T('Password dimenticata', 'Forgot password')}</button>`}</form></main></div>`;
+  const f = $('.accesso'), err = t => $('.err3').textContent = t, m = () => $('#em').value.trim().toLowerCase(), b = f.querySelector('[type=submit]'), testo = b.textContent;
+  attivaVedi(f); $('#ind').onclick = () => persa ? viewEmail('entra', m()) : viewLogin(); $('#lin').onclick = () => { const x = m(); cambiaLingua(() => viewEmail(modo, x)); };
+  f.querySelectorAll('[data-a]').forEach(x => x.onclick = () => viewEmail(x.dataset.a, m()));
+  f.onsubmit = async e => { e.preventDefault(); const p = $('#pa')?.value;
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m())) return err(T('Scrivi la tua email completa.', 'Enter your full email.'));
+    if (m().endsWith('@' + DOMINIO_STAFF)) return err(T("Questo è un account dello staff: entra dall'Area staff.", 'This is a staff account: use the Staff area.'));
+    if (!persa && !p) return err(T('Scrivi la password.', 'Enter the password.')); if (nuovo && p.length < 8) return err(T('La password deve avere almeno 8 caratteri.', 'The password needs at least 8 characters.'));
+    b.disabled = true; b.textContent = T('Un momento…', 'One moment…'); err('');
+    try {
+      if (persa) { await store.reimposta(m()).catch(x => { if (x.code !== 'auth/user-not-found') throw x; }); b.textContent = testo; b.disabled = false; return err(T("Se c'è un account con questa email, il link è in arrivo. Guarda anche nello spam.", 'If there is an account with this email, the link is on its way. Check your spam folder too.')); }
+      await (nuovo ? store.registra(m(), p) : store.entra(m(), p));
+    } catch (x) { b.disabled = false; b.textContent = testo; err(erroreEmail(x)); } };
+}
+/* account appena creato: finché l'indirizzo non è confermato non si vede nessun dato */
+function viewConferma(){
+  clean(); lingua = linguaStudente; document.body.classList.add('studente'); coloreBarra('#1C6E52'); document.documentElement.lang = lingua; const no = memoria.get('preziosina_conferma') === 'no';
+  app.innerHTML = `<div class="st"><main class="ingresso"><div class="testa-d" style="justify-content:flex-end"><button class="tondo" id="lin">${T('English', 'Italiano')}</button></div>
+    <div class="accesso"><h1>${T('Conferma la tua email', 'Confirm your email')}</h1><p>${no ? T("Non siamo riusciti a mandare l'email a", 'We could not send the email to') : T('Abbiamo mandato un link a', 'We sent a link to')} <b class="ind-m">${esc(ctx.email)}</b>. ${no ? T('Tocca «Mandala di nuovo».', 'Tap “Send it again”.') : T("Aprilo, poi torna qui. Se non lo trovi, guarda nello spam.", "Open it, then come back here. If you can't find it, check your spam folder.")}</p>
+      <p class="err3" role="status"></p><button class="bt" id="fatto">${T("L'ho confermata", 'I confirmed it')}</button><button class="bt velato2" id="ancora">${T('Mandala di nuovo', 'Send it again')}</button><button class="testo-b" id="out">${T("Usa un'altra email", 'Use another email')}</button></div></main></div>`;
+  const dico = t => { const x = $('.err3'); if (x) x.textContent = t; }; let occupato = false;
+  const guarda = async dillo => { if (occupato) return; occupato = true; try { if (await store.confermata()) return store.demo ? (location.hash = '') : location.reload(); if (dillo) dico(T("Non risulta ancora confermata. Apri il link nell'email, poi riprova.", 'Not confirmed yet. Open the link in the email, then try again.')); } catch (e) { if (dillo) dico(erroreEmail(e)); } finally { occupato = false; } };
+  $('#fatto').onclick = () => guarda(true); $('#lin').onclick = () => cambiaLingua(viewConferma); $('#out').onclick = () => store.logout();
+  $('#ancora').onclick = async e => { const b = e.target; b.disabled = true; try { await store.mandaConferma(); dico(T('Email mandata di nuovo.', 'Email sent again.')); setTimeout(() => b.disabled = false, 30000); } catch (x) { dico(erroreEmail(x)); b.disabled = false; } };
+  const torna = () => { if (!document.hidden && !store.demo) guarda(false); }; document.addEventListener('visibilitychange', torna); cleanup.push(() => document.removeEventListener('visibilitychange', torna));
 }
 
 /* ---------- Accesso dello staff: nome utente e password ----------
@@ -118,8 +165,8 @@ const erroreAccesso = e => ({
   'auth/weak-password': 'La password nuova è troppo semplice.',
   'auth/password-does-not-meet-requirements': 'La password nuova è troppo semplice.'
 }[e.code] || (/invalid|wrong|not-found/.test(e.code || '') ? 'Nome utente o password sbagliati.' : 'Non riesco ad accedere: ' + e.message));
-const campoPassword = (id, t, ac) => `<label for="${id}">${t}</label><span class="pw"><input id="${id}" type="password" autocomplete="${ac}" autocapitalize="none" spellcheck="false"><button type="button" data-vedi="${id}">Mostra</button></span>`;
-const attivaVedi = el => el.querySelectorAll('[data-vedi]').forEach(b => b.onclick = () => { const i = el.querySelector('#' + b.dataset.vedi), v = i.type === 'password'; i.type = v ? 'text' : 'password'; b.textContent = v ? 'Nascondi' : 'Mostra'; });
+const campoPassword = (id, t, ac, v = ['Mostra', 'Nascondi']) => `<label for="${id}">${t}</label><span class="pw"><input id="${id}" type="password" autocomplete="${ac}" autocapitalize="none" spellcheck="false"><button type="button" data-vedi="${id}" data-t="${v}">${v[0]}</button></span>`;
+const attivaVedi = el => el.querySelectorAll('[data-vedi]').forEach(b => b.onclick = () => { const i = el.querySelector('#' + b.dataset.vedi), v = i.type === 'password'; i.type = v ? 'text' : 'password'; b.textContent = b.dataset.t.split(',')[v ? 1 : 0]; });
 
 function viewAccessoStaff(){
   clean(); document.body.classList.remove('staff'); document.body.classList.add('studente'); coloreBarra('#0D3A2B'); document.documentElement.lang = 'it';
@@ -272,6 +319,18 @@ function viewResidente(){
         <p class="nota" style="margin-top:18px">${T('Segui sempre lo staff e il piano di emergenza della residenza.', 'Always follow the staff and the emergency plan of the residence.')}</p></section>`;
   }
 
+  /* prova: dentro e fuori dal Wi-Fi della residenza */
+  function wifiAuto(){
+    const w = me.wifi; if (!w) return '';
+    const apre = $('#wf-diario')?.open ? 'open' : '', q = x => new Date(x).toLocaleString(lingua === 'en' ? 'en-GB' : 'it-IT', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+    const ora = { casa: T('Sei sul Wi-Fi della residenza.', 'You are on the residence Wi-Fi.'), altro: T('Sei su un altro Wi-Fi.', 'You are on another Wi-Fi.'), no: T('Non sei su un Wi-Fi.', 'You are not on Wi-Fi.') }[w.ora];
+    return `<section class="blocco">${w.reti ? `<button class="riga-sw" id="wifi" role="switch" aria-checked="${w.attivo}"><span><b>${T('Wi-Fi automatico (prova)', 'Automatic Wi-Fi (trial)')}</b><small>${T('Dentro quando ti colleghi, fuori se manca da 10 minuti', 'In when you connect, out after 10 minutes without it')}</small></span><i></i></button><p style="margin-top:12px">${ora} ${T('Se tocchi Esco o Rientro, vale quello finché non ti colleghi o ti stacchi.', 'If you tap a button, it wins until you connect or disconnect.')}</p>`
+      : `<h2>${T('Wi-Fi automatico (prova)', 'Automatic Wi-Fi (trial)')}</h2><p>${T('Collegati al Wi-Fi della residenza, poi tocca qui sotto. L\'app lo riconoscerà da sola.', 'Connect to the residence Wi-Fi, then tap below. The app will recognise it by itself.')}</p>`}
+      ${w.ora === 'altro' || !w.reti ? `<button class="bt ${w.reti ? 'chiaro' : ''}" id="wf-si" style="margin-top:14px" ${w.ora === 'no' ? 'disabled' : ''}>${w.reti ? T('Anche questo è della residenza', 'This one is the residence too') : w.ora === 'no' ? T('Prima collegati al Wi-Fi', 'Connect to Wi-Fi first') : T('Questo è il Wi-Fi della residenza', 'This is the residence Wi-Fi')}</button>` : ''}
+      ${w.comune && w.ora !== 'no' ? `<p class="nota" style="margin-top:12px">${T('Questa rete ha indirizzi molto comuni: l\'app potrebbe confonderla con il Wi-Fi di un\'altra casa.', 'This network has very common addresses: the app may confuse it with another home Wi-Fi.')}</p>` : ''}
+      ${w.diario.length ? `<details id="wf-diario" ${apre} style="margin-top:14px"><summary>${T('Diario della prova', 'Trial log')}</summary><div class="dentro-det"><ul style="list-style:none;margin:0;padding:0">${w.diario.map(x => `<li style="padding:7px 0"><b>${q(x.ora)}</b> ${esc(x.t)}</li>`).join('')}</ul><p class="nota" style="overflow-wrap:anywhere">${T('Rete', 'Network')}: ${esc(w.dati || '–')}</p>${w.reti ? `<button class="bt chiaro" id="wf-no" style="margin-top:10px">${T('Dimentica la rete', 'Forget the network')}</button>` : ''}</div></details>` : ''}</section>`;
+  }
+
   /* nell'app Android la sezione Widget contiene widget e promemoria */
   function disegnaTelefono(){
     const el = $('#v-widget');
@@ -283,11 +342,13 @@ function viewResidente(){
         <ul class="orari ${me.promemoria ? '' : 'spenti'}">${me.orari.map(o => `<li>${esc(o)}</li>`).join('')}</ul>
         ${me.promemoria && !me.notifiche ? `<div class="avviso" style="margin-top:14px">${T('Le notifiche sono bloccate, quindi i promemoria non arrivano.', 'Notifications are blocked, so reminders cannot reach you.')}<button id="permesso">${T('Consenti le notifiche', 'Allow notifications')}</button></div>` : ''}
         <p style="margin-top:14px">${T('Per un\'ora la tessera diventa gialla. Torna normale appena confermi o cambi stato.', 'For one hour the card turns yellow. It goes back to normal when you confirm or change your status.')}</p></section>
-      <section class="blocco"><details><summary>${T('I promemoria non arrivano?', 'Reminders not arriving?')}</summary><div class="dentro-det"><p>${T("Se arrivano tardi o mai, togli i limiti di batteria all'app nelle impostazioni del telefono.", 'If they arrive late or never, remove the battery limits for this app in your phone settings.')}</p><button class="bt chiaro" id="impo">${T('Apri le impostazioni', 'Open settings')}</button></div></details></section>`;
+      ${wifiAuto()}<section class="blocco"><details><summary>${T('I promemoria non arrivano?', 'Reminders not arriving?')}</summary><div class="dentro-det"><p>${T("Se arrivano tardi o mai, togli i limiti di batteria all'app nelle impostazioni del telefono.", 'If they arrive late or never, remove the battery limits for this app in your phone settings.')}</p><button class="bt chiaro" id="impo">${T('Apri le impostazioni', 'Open settings')}</button></div></details></section>`;
     $('#metti').onclick = () => NATIVO.aggiungiWidget();
     $('#prom').onclick = () => NATIVO.promemoria(!me.promemoria);
     $('#permesso')?.addEventListener('click', () => NATIVO.permesso());
     $('#impo').onclick = () => NATIVO.impostazioni();
+    $('#wifi')?.addEventListener('click', () => NATIVO.wifi(!me.wifi.attivo)); $('#wf-si')?.addEventListener('click', () => NATIVO.wifiImpara());
+    $('#wf-no')?.addEventListener('click', async () => { if (await chiedi(T('Dimentico la rete e spengo il Wi-Fi automatico?', 'Forget the network and turn automatic Wi-Fi off?'), T('Dimentica', 'Forget'))) NATIVO.wifiDimentica(); });
   }
 
   function disegnaWidget(){
@@ -355,6 +416,11 @@ function viewResidente(){
     return `<section class="blocco"><h2>${T('Aggiornamenti', 'Updates')}</h2><p>${s}</p>${b ? `<button class="bt chiaro" id="agg" style="margin-top:14px">${b}</button>` : ''}<p class="nota" style="margin-top:12px">${T('Versione', 'Version')} ${esc(me.versione)}</p></section>`;
   }
 
+  // iPhone con le notifiche attive: promemoria agli orari fissi. null = non ancora saputo
+  let promI = null;
+  const iphonePronto = () => PUSH_IPHONE() && Notification.permission === 'granted';
+  const leggiPromI = () => iphonePronto() && store.statoPush?.().then(x => { promI = x; if (me) disegnaProfilo(); }).catch(() => {});
+  const promemoriaIphone = () => promI == null ? '' : `<section class="blocco"><button class="riga-sw" id="promi" role="switch" aria-checked="${promI}"><span><b>${T('Promemoria', 'Reminders')}</b><small>${T('Verso le 9, 13, 18:30 e 22 ti chiede se sei ancora dentro o fuori', 'Around 9:00, 13:00, 18:30 and 22:00 it asks if you are still in or out')}</small></span><i></i></button><p class="nota" style="margin-top:12px">${T('Se la residenza chiede dove sei, la notifica arriva comunque.', 'If the residence asks where you are, that notification always arrives.')}</p></section>`;
   // App Android: questo telefono riceve domande e chiamate? Se no, dice perché.
   function pronto(){
     if (me.chiamate == null) return '';
@@ -373,13 +439,14 @@ function viewResidente(){
     el.innerHTML = `<div class="capo"><h1>${T('Il tuo profilo', 'Your profile')}</h1><div class="badge2 ${fuori ? 'fuori' : ''}"><svg class="faccia" viewBox="-72 -127 60 68" aria-hidden="true"><g>${personaggio(fuori ? 'fuori' : 'dentro', '')}</g></svg><div><b>${esc(nomeCompleto(me))}</b><div class="num">${esc(me.camera)}</div><small>${T('Stanza', 'Room')}${me.piano != null && me.piano !== '' ? ', ' + pianoTesto(esc(me.piano)) : ''}</small></div></div></div>
       ${NATIVO ? collegamento : `<section class="blocco"><h2>${T('I tuoi dati', 'Your details')}</h2><dl class="dati"><div><dt>${T('Telefono', 'Phone')}</dt><dd>${esc(me.telefono) || T('Non inserito', 'Not added')}</dd></div><div><dt>Email</dt><dd>${esc(store.myId())}</dd></div></dl>
         <p class="nota" style="margin-top:12px">${T("C'è un errore? Dillo in reception: li corregge lo staff. Il telefono serve per chiamarti in un'emergenza.", 'Something wrong? Tell reception: the staff will fix it. Your phone number is used to call you in an emergency.')}</p></section>`}
-      <section class="campo"><h2>${T('Chi vede cosa', 'Who sees what')}</h2><div class="duecol"><div><h3>${T('Lo staff vede', 'The staff see')}</h3>${ul(T(['Nome e stanza', 'Telefono ed email', 'Se sei dentro o fuori', 'Da quando'], ['Name and room', 'Phone and email', 'If you are in or out', 'Since when']))}</div><div><h3>${T('Nessuno vede', 'Nobody sees')}</h3>${ul(T(['Dove ti trovi', 'Con chi sei', 'Le uscite passate'], ['Where you are', 'Who you are with', 'Your past exits']))}</div></div>
+      ${promemoriaIphone()}<section class="campo"><h2>${T('Chi vede cosa', 'Who sees what')}</h2><div class="duecol"><div><h3>${T('Lo staff vede', 'The staff see')}</h3>${ul(T(['Nome e stanza', 'Telefono ed email', 'Se sei dentro o fuori', 'Da quando'], ['Name and room', 'Phone and email', 'If you are in or out', 'Since when']))}</div><div><h3>${T('Nessuno vede', 'Nobody sees')}</h3>${ul(T(['Dove ti trovi', 'Con chi sei', 'Le uscite passate'], ['Where you are', 'Who you are with', 'Your past exits']))}</div></div>
         <p style="margin-top:16px">${T("L'app tiene solo l'ultimo stato. Serve per le emergenze.", 'The app keeps only your latest status. It is there for emergencies.')}</p></section>
       <section class="blocco"><div class="pila" style="margin:0"><button class="bt chiaro" id="lin2">${T('Switch to English', "Passa all'italiano")}</button><button class="bt chiaro" id="riguida">${T('Rivedi come funziona', 'See how it works again')}</button>${store.demo ? '' : `<button class="bt quieto" id="esci">${NATIVO ? T("Scollega l'app", 'Unlink the app') : T("Disconnetti l'account", 'Sign out')}</button>`}</div></section>
       ${store.demo ? `<section class="blocco"><h2>${T('Strumenti di prova', 'Trial tools')}</h2><p>${T("Nell'app vera questa parte non c'è.", 'This part is not in the real app.')}</p><div class="pila"><select id="chi-prova" aria-label="${T('Studente di prova', 'Trial student')}"></select>
-        <button class="bt chiaro" id="rete">${demoSenzaRete ? T('Riattiva la rete', 'Go back online') : T("Simula l'assenza di rete", 'Simulate being offline')}</button><button class="bt chiaro" id="vecchio">${T('Simula: fuori da 30 ore', 'Simulate: out for 30 hours')}</button><a class="bt chiaro" href="#staff">${T('Apri la vista dello staff', 'Open the staff view')}</a><a class="bt chiaro" href="#accesso">${T("Vedi l'accesso dello staff", 'See the staff sign-in')}</a><button class="bt quieto" id="azzera">${T('Azzera i dati di prova', 'Reset trial data')}</button></div></section>` : ''}`;
+        <button class="bt chiaro" id="rete">${demoSenzaRete ? T('Riattiva la rete', 'Go back online') : T("Simula l'assenza di rete", 'Simulate being offline')}</button><button class="bt chiaro" id="vecchio">${T('Simula: fuori da 30 ore', 'Simulate: out for 30 hours')}</button><a class="bt chiaro" href="#staff">${T('Apri la vista dello staff', 'Open the staff view')}</a><a class="bt chiaro" href="#ingresso">${T("Vedi l'accesso degli studenti", 'See the student sign-in')}</a><a class="bt chiaro" href="#accesso">${T("Vedi l'accesso dello staff", 'See the staff sign-in')}</a><button class="bt quieto" id="azzera">${T('Azzera i dati di prova', 'Reset trial data')}</button></div></section>` : ''}`;
     $('#lin2').onclick = () => cambiaLingua(viewResidente);
     $('#riguida').onclick = guida;
+    $('#promi')?.addEventListener('click', async () => { const v = !promI; promI = v; disegnaProfilo(); try { await store.promemoriaPush(v); } catch (e) { promI = !v; disegnaProfilo(); avvisa(T('Non salvato: ', 'Not saved: ') + e.message); } });
     $('#esci')?.addEventListener('click', async () => { if (await chiedi(T('Per segnare quando esci e rientri dovrai accedere di nuovo. Ti disconnetto?', 'You will have to sign in again to save when you leave and return. Sign out?'), T('Disconnetti', 'Sign out'))) store.logout(); });
     if (NATIVO) { $('#ripr')?.addEventListener('click', () => me.chiamate ? NATIVO.riprovaNotifiche() : !me.notifiche ? NATIVO.permesso() : NATIVO.microfono()); $('#agg')?.addEventListener('click', () => NATIVO.aggiornaApp()); $('#sito').onclick = () => NATIVO.apriSito(); $('#esci').replaceWith($('#esci').cloneNode(true)); $('#esci').onclick = async () => { if (await chiedi(T('Il widget e i promemoria smettono di funzionare. Scollego l\'app?', 'The widget and reminders will stop working. Unlink the app?'), T('Scollega', 'Unlink'))) NATIVO.scollega(); }; }
     if (!store.demo) return;
@@ -392,7 +459,7 @@ function viewResidente(){
   async function attivaPush(){
     try { const ok = await store.attivaPush(); if (!ok) avvisa(T('Notifiche non consentite. Puoi attivarle dalle Impostazioni dell\'iPhone, alla voce Notifiche.', 'Notifications not allowed. You can turn them on in the iPhone Settings, under Notifications.')); }
     catch (e) { avvisa(T('Non riesco ad attivare le notifiche: ', 'Cannot turn on notifications: ') + e.message); }
-    ridisegna();
+    ridisegna(); leggiPromI();
   }
   const mostraStato = () => st.querySelector('[data-v=stato]').click();
 
@@ -446,7 +513,7 @@ function viewResidente(){
     if (!r) { if (pendingSet) clearSetParam(); me = null; return assente(err); }
     if (!$('#sw')) return viewResidente();               // appena aggiunto all'elenco: ricostruisci l'app
     const eraPrima = prima; prima = false; me = r; pulsanti = p || []; ridisegna();
-    if (eraPrima) { disegnaEmergenza(); if (memoria.get('preziosina_guida') !== '1' && !pendingSet) guida(); else permessi(); }
+    if (eraPrima) { leggiPromI(); disegnaEmergenza(); if (memoria.get('preziosina_guida') !== '1' && !pendingSet) guida(); else permessi(); }
     if (pendingSet) { const s = pendingSet; clearSetParam(); sezione = 'stato'; mostra('stato'); registra(s, true); }
   });
   cleanup.push(unsub);
