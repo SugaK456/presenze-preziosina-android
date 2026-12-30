@@ -2,7 +2,7 @@ name: Compila APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ chiamate ]
     paths-ignore:   # queste modifiche non riguardano l'APK: niente nuova versione sui telefoni
       - 'windows/**'
       - '.github/**'
@@ -48,9 +48,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
-          name: Presenze Preziosina 1.0.${{ github.run_number }}
+          name: PROVA chiamate 1.0.${{ github.run_number }}
           body: |
-            Scarica **presenze-preziosina.apk** e aprilo sul telefono Android per installarlo (o aggiornarlo).
-            Link sempre all'ultima versione: https://github.com/${{ github.repository }}/releases/latest/download/presenze-preziosina.apk
+            Versione di prova con le chiamate nell'app. I telefoni degli altri residenti non la ricevono.
           files: presenze-preziosina.apk
-          make_latest: true
+          make_latest: false
+          prerelease: true

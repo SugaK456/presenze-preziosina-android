@@ -156,6 +156,7 @@ object Promemoria {
                 "dentro" -> t("Risulti dentro. Rispondi con un tocco.", "You are marked as in. Answer with one tap.")
                 else -> t("Rispondi con un tocco.", "Answer with one tap.")
             })
+            Chiamata.telefona(c)?.let { b.addAction(it) }
         }
         try {
             c.getSystemService(NotificationManager::class.java)?.notify(NOTIFICA_ID, b.build())

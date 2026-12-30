@@ -169,7 +169,7 @@ function viewResidente(){
     <main class="vista scorre" id="v-emergenza"></main><main class="vista scorre" id="v-widget"></main><main class="vista scorre" id="v-profilo"></main>
     <nav class="barra" aria-label="${T('Sezioni', 'Sections')}">${voci.map(([k, t]) => `<button data-v="${k}"><i>${ico(ICO[k])}</i>${t}</button>`).join('')}</nav></div>`;
   const st = $('.st'), palco = $('.palco');
-  let me = null, chiestaAlle = 0, pulsanti = [], prima = true, statoVisto = null, facciaVista = '', attesaDa = 0, fermo = 0, timerMsg, timerPasso;
+  let me = null, chiestaAlle = 0, chiestaTutti = 0, chiestaMe = 0, pulsanti = [], prima = true, statoVisto = null, facciaVista = '', attesaDa = 0, fermo = 0, timerMsg, timerPasso;
 
   /* sezioni: il tasto Indietro del telefono riporta a Stato */
   function mostra(k){
@@ -230,11 +230,12 @@ function viewResidente(){
     else if (fuori && ore >= 48) testo = T(`Risulti fuori da ${Math.floor(ore / 24)} giorni. Se sei già rientrato, tocca Rientro. Se resti via, controlla di aver compilato il registro assenze.`, `You have been out for ${Math.floor(ore / 24)} days. If you are already back, tap I'm back. If you are staying away, check that you filled in the absence register.`);
     else if (fuori && ore > ORE_DA_VERIFICARE) testo = T(`Risulti fuori da ${Math.floor(ore)} ore. Se sei già rientrato, tocca Rientro.`, `You have been out for ${Math.floor(ore)} hours. If you are already back, tap I'm back.`);
     else if (NATIVO && !me.ignoto && me.notifiche === false) { testo = T('Le notifiche sono bloccate. Se la residenza chiede dove sei, non te ne accorgi.', 'Notifications are blocked. If the residence asks where you are, you will not notice.'); bottone = T('Consenti', 'Allow'); fai = () => NATIVO.permesso(); }
+    else if (NATIVO && !me.ignoto && me.microfono === false) { testo = T("La residenza può chiamarti nell'app, senza sapere il tuo numero. Consenti il microfono?", 'The residence can call you in the app without knowing your number. Allow the microphone?'); bottone = T('Consenti', 'Allow'); fai = () => NATIVO.microfono(); }
     else if (PUSH_IPHONE() && Notification.permission === 'default') { testo = T('Vuoi una notifica quando la residenza chiede dove sei?', 'Do you want a notification when the residence asks where you are?'); bottone = T('Attiva', 'Turn on'); fai = attivaPush; }
     else if (NATIVO && me.faseAgg === 'scarico') testo = T("Scarico la versione nuova. Alla fine l'app si chiude: riaprila.", 'Downloading the new version. The app closes when it is done: open it again.');
     else if (NATIVO && !me.ignoto && me.nuova && !me.autoAgg) { testo = T("C'è una versione nuova dell'app.", 'There is a new version of the app.'); bottone = T('Aggiorna', 'Update'); fai = () => NATIVO.aggiornaApp(); }
     else if (NATIVO && !me.ignoto && me.autoPossibile && !me.autoAgg && !me.nonOra) { testo = T("Vuoi che l'app si aggiorni da sola?", 'Do you want the app to update by itself?'); bottone = T('Attiva', 'Turn on'); fai = () => NATIVO.aggiornaApp(); dopo = () => NATIVO.nonOra(); }
-    av.classList.toggle('calmo', !me.codiceNo && !me.attenta && /versione nuova|new version|aggiorni|by itself|notific/i.test(testo));
+    av.classList.toggle('calmo', !me.codiceNo && !me.attenta && /versione nuova|new version|aggiorni|by itself|notific|microf|microph/i.test(testo));
     av.hidden = !testo; av.classList.toggle('giallo', !!me.attenta && !me.codiceNo); av.textContent = testo;
     if (bottone) { const b = document.createElement('button'); b.textContent = bottone; b.onclick = fai; av.append(b); }
     if (dopo) { const b = document.createElement('button'); b.className = 'tenue'; b.textContent = T('Non ora', 'Not now'); b.onclick = dopo; av.append(b); }
@@ -424,7 +425,7 @@ function viewResidente(){
   });
   cleanup.push(unsub);
   if (!st.querySelector('#sw')) return;
-  if (!NATIVO) { cleanup.push(store.subscribeRichiesta(q => { chiestaAlle = q || 0; if (me) disegnaStato(); })); if (PUSH_IPHONE() && Notification.permission === 'granted') store.attivaPush().catch(() => {}); }
+  if (!NATIVO) { const ch = () => { chiestaAlle = Math.max(chiestaTutti, chiestaMe); if (me) disegnaStato(); }; cleanup.push(store.subscribeRichiesta(q => { chiestaTutti = q || 0; ch(); }), store.subscribeMiaDomanda(q => { chiestaMe = q || 0; ch(); })); if (PUSH_IPHONE() && Notification.permission === 'granted') store.attivaPush().catch(() => {}); }
   const rete = () => ridisegna(), t = setInterval(() => me && disegnaStato(), 5000);
   addEventListener('online', rete); addEventListener('offline', rete);
   cleanup.push(() => { removeEventListener('online', rete); removeEventListener('offline', rete); clearInterval(t); clearTimeout(timerMsg); clearTimeout(timerPasso); });
