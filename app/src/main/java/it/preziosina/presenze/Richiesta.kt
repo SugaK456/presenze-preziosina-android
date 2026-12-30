@@ -116,14 +116,25 @@ object Notifiche {
 
     /** Legge se la persona ha dato il numero e dice allo staff se notifiche e microfono sono consentiti (due sì/no). Fuori dal thread principale. */
     fun permessi(c: Context) {
-        if (!attive(c)) return
         val codice = Prefs.codice(c) ?: return
         val progetto = Prefs.progetto(c) ?: return
         val q = Prefs.chiave(c)?.let { "?key=" + URLEncoder.encode(it, "UTF-8") } ?: ""
+        val prima = Prefs.ora(c)
         Richiesta.leggi("${Rete.FIRESTORE}/v1/projects/$progetto/databases/(default)/documents/pulsanti/$codice$q")?.let {
-            val campo = JSONObject(it).optJSONObject("fields")?.optJSONObject("conNumero")
+            val campi = JSONObject(it).optJSONObject("fields")
+            val stato = campi?.optJSONObject("stato")?.optString("stringValue")
+            val quando = try { Instant.parse(campi?.optJSONObject("aggiornato")?.optString("timestampValue")).toEpochMilli() } catch (_: Exception) { 0L }
+            // vale solo se nel frattempo su questo telefono non è stato toccato niente e non c'è niente in attesa di partire
+            synchronized(Azioni.TURNO) {
+                if ((stato == "dentro" || stato == "fuori") && quando > 0L && stato != Prefs.stato(c) && Prefs.esito(c) == "ok" && Prefs.ora(c) == prima && Prefs.codice(c) == codice) {
+                    Prefs.daDirezione(c, stato, quando)
+                    PresenzeWidget.aggiornaTutti(c)
+                }
+            }
+            val campo = campi?.optJSONObject("conNumero")
             if (campo != null) sp(c).edit().putBoolean("senzaNumero", !campo.optBoolean("booleanValue", true)).apply()
         }
+        if (!attive(c)) return
         val n = c.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() ?: true
         val m = c.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
         val segno = "$codice|$n|$m"

@@ -342,6 +342,7 @@ class MainActivity : Activity() {
             put("orari", JSONArray(Promemoria.ORARI.map { (h, m) -> "%02d:%02d".format(h, m) }))
             put("versione", Aggiorna.nome(c)); put("nuova", Aggiorna.disponibile(c)); put("autoAgg", Aggiorna.automatica(c))
             put("autoPossibile", Aggiorna.possibile()); put("faseAgg", Aggiorna.fase(c)); put("nonOra", Prefs.sp(c).getBoolean("agg_non_ora", false))
+            put("daDirezione", Prefs.sp(c).getBoolean("da_direzione", false))
             put("chiamate", Notifiche.diagnosi(c)); put("microfonoSi", checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
             put("serveMicrofono", Notifiche.serveMicrofono(c))
             put("microfono", !Notifiche.serveMicrofono(c) || Prefs.sp(c).getBoolean("microfono_chiesto", false) || checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)

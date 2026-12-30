@@ -46,7 +46,13 @@ object Prefs {
             .putString("stato", stato)
             .putString("esito", esito)
             .putLong("ora", System.currentTimeMillis())
+            .remove("da_direzione")
             .apply()
+    }
+
+    /** La direzione ha corretto lo stato: il telefono si allinea, altrimenti al rientro mostrerebbe il pulsante sbagliato. */
+    fun daDirezione(c: Context, stato: String, ora: Long) {
+        sp(c).edit().putString("stato", stato).putString("esito", "ok").putLong("ora", ora).putBoolean("da_direzione", true).apply()
     }
 
     fun stato(c: Context): String? = sp(c).getString("stato", null)

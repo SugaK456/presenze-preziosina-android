@@ -48,7 +48,8 @@ service cloud.firestore {
       return staffPassword() || staffGoogle();
     }
     function schemaOk(d) {
-      return d.keys().hasOnly(['nome', 'cognome', 'camera', 'piano', 'telefono', 'stato', 'aggiornato', 'rid'])
+      return d.keys().hasOnly(['nome', 'cognome', 'camera', 'piano', 'telefono', 'stato', 'aggiornato', 'rid', 'segnato'])
+        && (!('segnato' in d) || d.segnato is timestamp)   // quando la direzione ha corretto dentro/fuori
         && (!('rid' in d) || (d.rid is string && d.rid.size() >= 20 && d.rid.size() <= 64))
         && d.stato in ['dentro', 'fuori']
         && d.nome is string && d.nome.size() > 0 && d.nome.size() <= 60

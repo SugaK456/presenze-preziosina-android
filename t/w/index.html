@@ -409,6 +409,7 @@ button.fascia{cursor:pointer}.fascia.rossa{background:var(--r);color:#fff;font-w
 
 .persona .no-app{grid-column:1/-1;margin:0!important;font-size:15px}.persona .no-app[hidden]{display:none}
 .telefoni ul{list-style:none;margin:10px 0 22px;padding:0}.telefoni li{display:flex;gap:14px;padding:9px 0;border-bottom:1px solid #E3E6E4;font-size:17px}.telefoni li b{min-width:44px}.telefoni h3{margin-top:18px}
+.cambia-s .nota{margin:8px 0 0!important;font-size:15px}.cambia-s .nota:empty{display:none}
 </style>
 </head>
 <body>
@@ -490,6 +491,7 @@ function leggiElenco(text){
 }
 
 /* ---------- stato effettivo: il più recente tra app e pulsante del telefono ---------- */
+const msDi = t => t?.toMillis ? t.toMillis() : Number(t) || 0;
 function unisci(r, p){
   if (p && p.aggiornato && (!r.aggiornato || p.aggiornato > r.aggiornato)) return { ...r, stato: p.stato, aggiornato: p.aggiornato, via: 'pulsante' };
   return r;
@@ -571,7 +573,7 @@ function demoStore(){
     async rimuovi(id){ const d = all(); delete d[id]; save(d); },
     async loginStaff(){ location.hash = '#staff'; }, async cambiaPassword(){},
     async cambiaEmail(vecchia, { id, ...rec }){ const d = all(), v = d[vecchia]; delete d[vecchia]; d[id] = { ...v, ...rec }; if (localStorage.getItem(ME) === vecchia) localStorage.setItem(ME, id); save(d); },
-    async iphone(){ return new Set(Object.keys(all()).filter((_, i) => i % 4 === 1)); }, ridDi: r => r.id, subscribeMiaDomanda(){ return () => {}; },
+    async segnaPer(id, stato){ const d = all(); d[id].stato = stato; d[id].aggiornato = d[id].segnato = Date.now(); save(d); }, async iphone(){ return new Set(Object.keys(all()).filter((_, i) => i % 4 === 1)); }, ridDi: r => r.id, subscribeMiaDomanda(){ return () => {}; },
     async chiediUno(id){ sessionStorage.setItem('dm' + id, Date.now()); emit(); setTimeout(() => { const d = all(); if (d[id]) { d[id].aggiornato = Date.now(); save(d); } }, 2500); },
     subscribeDomanda(id, cb){ const f = () => cb(Number(sessionStorage.getItem('dm' + id)) || 0); listeners.add(f); f(); return () => listeners.delete(f); },
     async numeri(){ await new Promise(r => setTimeout(r, 2500)); const o = {}; for (const [k, r] of Object.entries(all())) o[k] = r.telefono || ''; return o; }, chiudiAppello(){},
@@ -783,6 +785,13 @@ async function firebaseStore(cfg){
       if (!r.ok) throw new Error(r.errore); return r;
     },
     async iphone(){ return new Set((await F.getDocs(F.collection(db, 'avvisi'))).docs.map(d => d.id)); },
+    /* La direzione corregge dentro/fuori di una persona: elenco, copia per la portineria e telefono insieme.
+       Transazione: senza rete fallisce subito, non parte ore dopo sopra un tocco più recente. */
+    async segnaPer(id, stato){
+      const rid = RS[id]?.rid; if (!rid) throw new Error('elenco in aggiornamento, riprova tra qualche secondo.'); if (!navigator.onLine) throw new Error('sei senza rete.');
+      const tl = await F.getDocsFromServer(F.query(F.collection(db, 'pulsanti'), F.where('rid', '==', rid))), ora = F.serverTimestamp();
+      await F.runTransaction(db, async t => { for (const x of [D('residenti', id), D('pubblici', rid)]) t.update(x, { stato, aggiornato: ora, segnato: ora }); tl.forEach(x => t.update(x.ref, { stato, aggiornato: ora })); });
+    },
     ridDi: r => portineria ? r.id : r.rid,
     async chiediUno(rid){ await F.runTransaction(db, async t => { t.set(D('domande', rid), { quando: F.serverTimestamp() }); }); await this.scriptGoogle({ tipo: 'dove', rid }); },
     subscribeDomanda(rid, cb){ return F.onSnapshot(D('domande', rid), s => cb(s.exists() ? s.data({ serverTimestamps: 'estimate' }).quando?.toMillis() : 0), e => console.warn('domande:', e.message)); },
@@ -1072,6 +1081,7 @@ function viewResidente(){
     if (me.codiceNo) { testo = T("Il tuo codice non vale più, quindi lo stato non parte. Ricollega l'app dal sito.", 'Your code is no longer valid, so your status is not sent. Link the app again from the website.'); bottone = T('Apri il sito', 'Open the website'); fai = () => NATIVO.apriSito(); }
     else if (me.chiesta && !me.ignoto) { testo = T(`La residenza chiede dove sei adesso. Risulti ${fuori ? 'fuori' : 'dentro'}.`, `The residence is asking where you are now. You are marked as ${fuori ? 'out' : 'in'}.`); bottone = fuori ? T('Sì, sono fuori', "Yes, I'm out") : T('Sì, sono dentro', "Yes, I'm in"); fai = () => NATIVO ? NATIVO.conferma() : registra(stato, false); }
     else if (me.attenta && !me.ignoto) { testo = T(`Controlla che il tuo status sia veritiero. Risulti ${fuori ? 'fuori' : 'dentro'}.`, `Check that your status is true. You are marked as ${fuori ? 'out' : 'in'}.`); bottone = T('Sì, è giusto', "Yes, that's right"); fai = () => NATIVO.conferma(); }
+    else if (me.daDirezione || (me.segnato && msDi(me.segnato) === me.aggiornato)) testo = fuori ? T('La direzione ti ha segnato fuori. Se sei in residenza, tocca Rientro.', "The residence marked you as out. If you are in the building, tap I'm back.") : T('La direzione ti ha segnato dentro. Se sei fuori, tocca Esco.', "The residence marked you as in. If you are out, tap I'm leaving.");
     else if (fuori && ore >= 48) testo = T(`Risulti fuori da ${Math.floor(ore / 24)} giorni. Se sei già rientrato, tocca Rientro. Se resti via, controlla di aver compilato il registro assenze.`, `You have been out for ${Math.floor(ore / 24)} days. If you are already back, tap I'm back. If you are staying away, check that you filled in the absence register.`);
     else if (fuori && ore > ORE_DA_VERIFICARE) testo = T(`Risulti fuori da ${Math.floor(ore)} ore. Se sei già rientrato, tocca Rientro.`, `You have been out for ${Math.floor(ore)} hours. If you are already back, tap I'm back.`);
     else if (NATIVO && !me.ignoto && me.notifiche === false) { testo = T('Le notifiche sono bloccate. Se la residenza chiede dove sei, non te ne accorgi.', 'Notifications are blocked. If the residence asks where you are, you will not notice.'); bottone = T('Consenti', 'Allow'); fai = () => NATIVO.permesso(); }
@@ -1386,8 +1396,9 @@ function viewStaff(){
   /* ---------- "Dove siete?": notifica a tutti, con le risposte in diretta ----------
      Ha risposto chi ha toccato un pulsante dopo la richiesta. La richiesta vale per tutti i dispositivi dello staff. */
   const aperta = () => richiesta > nascosta && Date.now() - richiesta < 2 * 36e5;
-  const risposto = r => (r.aggiornato || 0) >= richiesta;
-  const quandoR = r => !aperta() ? daQuanto(r.aggiornato) : risposto(r) ? `ha risposto alle ${soloOra(r.aggiornato)}` : 'non ha ancora risposto';
+  const daDir = r => !!r.segnato && msDi(r.segnato) === r.aggiornato;   // l'ultimo cambio l'ha fatto la direzione, non la persona
+  const risposto = r => (r.aggiornato || 0) >= richiesta && !daDir(r);
+  const quandoR = r => !aperta() ? daQuanto(r.aggiornato) + (daDir(r) ? ', segnato dalla direzione' : '') : risposto(r) ? `ha risposto alle ${soloOra(r.aggiornato)}` : 'non ha ancora risposto';
   async function chiediDove(ancora){
     if (mando) return;
     if (!ancora && !await chiedi('Arriva una notifica a tutti i residenti: rispondono con un tocco se sono dentro o fuori. Se è un allarme vero non aspettare le risposte: fai subito l\'appello.', 'Manda la notifica')) return;
@@ -1412,7 +1423,7 @@ function viewStaff(){
     let q = 0, err = '';
     const agg = () => { const r = R(); if (!r) return; bv.hidden = !r.app; d.querySelector('.no-app').hidden = !!r.app; const recente = q && Date.now() - q < 2 * 36e5;
       esito.hidden = !err && !recente;
-      esito.textContent = err || (!recente ? '' : (r.aggiornato || 0) >= q ? `Ha risposto alle ${soloOra(r.aggiornato)}: ${r.stato === 'fuori' ? 'è fuori' : 'è dentro'}.` : `Chiesto alle ${soloOra(q)}. Non ha ancora risposto: potrebbe essere dentro.`); };
+      esito.textContent = err || (!recente ? '' : (r.aggiornato || 0) >= q && !daDir(r) ? `Ha risposto alle ${soloOra(r.aggiornato)}: ${r.stato === 'fuori' ? 'è fuori' : 'è dentro'}.` : `Chiesto alle ${soloOra(q)}. Non ha ancora risposto: potrebbe essere dentro.`); };
     const u = store.subscribeDomanda(rid, x => { q = x || 0; agg(); }), t = setInterval(agg, 1000);
     bq.onclick = async () => { bq.disabled = true; err = ''; try { await store.chiediUno(rid); } catch (x) { err = /permission/i.test(x.code || x.message) ? 'Aspetta qualche secondo prima di chiedere di nuovo.' : 'Notifica non arrivata: ' + x.message; } bq.disabled = false; agg(); };
     bv.onclick = () => chiamaInApp(R(), rid);
@@ -1420,11 +1431,17 @@ function viewStaff(){
   }
   function contatta(id){
     if (!data[id]) return; const r = { ...data[id], id }, tel = telDi(r), d = document.createElement('dialog'); d.className = 'fin persona contatta';
-    d.innerHTML = `<button class="chiudi" aria-label="Chiudi">${ico(ICO.x)}</button><h2>${esc(nomeCompleto(r))}</h2><p>Stanza ${esc(r.camera)}, ${pianoTesto(esc(r.piano))}. Risulta ${r.stato === 'fuori' ? 'fuori' : 'dentro'} ${daQuanto(r.aggiornato)}.</p>
-      ${tel ? `<a class="bt" href="${telHref(tel)}">${ico(ICO.tel, 22)}Telefona a ${esc(tel)}</a>` : ''}<div class="inapp">${inApp(r)}</div><p class="fascia esito" role="status" hidden></p>${P ? '' : '<div><button data-mod class="via">Modifica i dati</button></div>'}`;
+    d.innerHTML = `<button class="chiudi" aria-label="Chiudi">${ico(ICO.x)}</button><h2>${esc(nomeCompleto(r))}</h2><p>Stanza ${esc(r.camera)}, ${pianoTesto(esc(r.piano))}. Risulta ${r.stato === 'fuori' ? 'fuori' : 'dentro'} ${daQuanto(r.aggiornato)}${daDir(r) ? ', segnato dalla direzione' : ''}.</p>
+      ${tel ? `<a class="bt" href="${telHref(tel)}">${ico(ICO.tel, 22)}Telefona a ${esc(tel)}</a>` : ''}<div class="inapp">${inApp(r)}</div><p class="fascia esito" role="status" hidden></p>${P ? '' : `<div class="cambia-s"><button data-segna></button><p class="nota" role="status"></p><button data-mod class="via">Modifica i dati</button></div>`}`;
     document.body.append(d); const via = attivaInApp(d, id);
     d.querySelector('.chiudi').onclick = () => d.close(); d.onclose = () => { via(); d.remove(); }; d.onclick = e => { if (e.target === d) d.close(); };
     d.querySelector('[data-mod]')?.addEventListener('click', () => { d.close(); scheda1(id); });
+    // la direzione corregge lo stato di chi se n'è dimenticato; un secondo tocco rimette com'era
+    const bs = d.querySelector('[data-segna]'), ns = d.querySelector('.cambia-s .nota');
+    if (bs) {
+      let nuovo; const agg = s => { nuovo = s === 'fuori' ? 'dentro' : 'fuori'; bs.textContent = 'Segna ' + nuovo; }; agg(r.stato); ns.textContent = r.stato === 'fuori' ? '' : 'Solo se hai la certezza che sia fuori: in un allarme si cerca prima chi risulta dentro.';
+      bs.onclick = async () => { bs.disabled = true; const s = nuovo; try { await store.segnaPer(id, s); agg(s); ns.textContent = `Fatto: ora risulta ${s}. Se hai sbagliato, tocca di nuovo.`; d.querySelector('h2 + p').textContent = `Stanza ${r.camera}, ${pianoTesto(r.piano)}. Risulta ${s}, segnato dalla direzione.`; } catch (x) { ns.textContent = 'Non salvato: ' + x.message; } bs.disabled = false; };
+    }
     d.showModal();
   }
   /* Chiamata vocale: chi chiama prepara l'offerta, il telefono risponde, poi l'audio va diretto tra i due (WebRTC). */

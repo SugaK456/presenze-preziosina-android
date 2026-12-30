@@ -26,7 +26,7 @@ const store = {
       const d = JSON.parse(window.Presenze.stato());
       if (!d.collegato) return cb(null);
       cb({ nome: d.nome, cognome: d.cognome, camera: d.stanza || '–', piano: d.piano, stato: d.stato || 'dentro', ignoto: !d.stato, aggiornato: d.ora || null,
-        _pending: d.esito === 'invio' || d.esito === 'coda', coda: d.esito === 'coda', codiceNo: d.esito === 'codice', attenta: d.inCorso, chiesta: d.chiesta, microfono: d.microfono, chiamate: d.chiamate, microfonoSi: d.microfonoSi, serveMicrofono: d.serveMicrofono,
+        _pending: d.esito === 'invio' || d.esito === 'coda', coda: d.esito === 'coda', codiceNo: d.esito === 'codice', attenta: d.inCorso, chiesta: d.chiesta, microfono: d.microfono, chiamate: d.chiamate, microfonoSi: d.microfonoSi, daDirezione: d.daDirezione, serveMicrofono: d.serveMicrofono,
         promemoria: d.promemoria, orari: d.orari, notifiche: d.notifiche, widget: d.widget,
         versione: d.versione, nuova: d.nuova, autoAgg: d.autoAgg, autoPossibile: d.autoPossibile, faseAgg: d.faseAgg, nonOra: d.nonOra }, null, []);
     };
